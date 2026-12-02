@@ -1,0 +1,65 @@
+{
+  "local": {
+    "enabled": true,
+    "metrics": [
+      { "type": "cpu", "enabled": true, "displayMode": "line", "interval": 2 },
+      { "type": "mem", "enabled": true, "displayMode": "line", "interval": 5 },
+      { "type": "disk", "enabled": true, "displayMode": "ring", "paths": ["C:\\"], "interval": 60 },
+      { "type": "gpu", "enabled": true, "displayMode": "line", "gpuIndices": [0], "interval": 2 }
+    ]
+  },
+  "servers": [
+    {
+      "id": "gpu-server",
+      "label": "GPU 服务器",
+      "host": "192.0.2.100",
+      "user": "monitor",
+      "port": 22,
+      "enabled": true,
+      "auth": { "mode": "key", "keyPath": "~/.ssh/id_ed25519" },
+      "agent": {
+        "enabled": true,
+        "path": "~/.monitor-agent",
+        "transport": "grpc",
+        "heartbeatTimeoutSeconds": 30,
+        "connect": "auto"
+      },
+      "metrics": [
+        { "type": "cpu", "enabled": true, "displayMode": "line", "interval": 5, "warn": 80, "critical": 95 },
+        { "type": "mem", "enabled": true, "displayMode": "line", "interval": 5, "warn": 85, "critical": 95 },
+        { "type": "gpu", "enabled": true, "displayMode": "line", "vendor": "nvidia", "gpuIndices": [0, 1], "measure": "utilization", "trackGroups": "[0, 1], [2, 3]", "interval": 2, "warn": 85, "critical": 95 },
+        { "type": "disk", "enabled": true, "displayMode": "bar", "paths": ["/", "/data"], "measure": "free", "interval": 60, "warn": 85, "critical": 95 }
+      ]
+    },
+    {
+      "id": "cpu-only",
+      "label": "CPU 服务器",
+      "host": "10.0.0.5",
+      "user": "monitor",
+      "enabled": true,
+      "auth": { "mode": "prompt" },
+      "agent": { "enabled": false },
+      "metrics": [
+        { "type": "cpu", "enabled": true, "displayMode": "line", "interval": 10 },
+        { "type": "mem", "enabled": true, "displayMode": "line", "interval": 10 },
+        { "type": "disk", "enabled": true, "displayMode": "ring", "paths": ["/"], "interval": 120 }
+      ]
+    }
+  ],
+  "ssh": {
+    "batchPerHost": true,
+    "useControlMaster": false,
+    "connectTimeoutSeconds": 10,
+    "commandTimeoutSeconds": 20
+  },
+  "app": {
+    "demoMode": false,
+    "autoDemoFallback": true,
+    "startWithWindows": false,
+    "showBallOnStart": true,
+    "historyPoints": 300,
+    "hubListenPort": 17301,
+    "agentBinaryPath": null,
+    "theme": "dark"
+  }
+}

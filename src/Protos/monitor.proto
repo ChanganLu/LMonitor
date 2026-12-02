@@ -1,0 +1,74 @@
+syntax = "proto3";
+
+option csharp_namespace = "LMonitor.Protocol";
+
+package lmonitor.agent.v1;
+
+// Agent → Hub 单向数据面（无入站命令通道）。
+service AgentHub {
+  // 双向流：Agent 上报 Hello/MetricFrame/Heartbeat，Hub 下发 HelloAck/Heartbeat/Shutdown。
+  // TLS 加密；token 为一次性部署 token（由 Hub 在部署时生成）。
+  rpc Connect(stream AgentMessage) returns (stream HubMessage);
+}
+
+message AgentMessage {
+  oneof payload {
+    Hello hello = 1;
+    MetricFrame frame = 2;
+    Heartbeat heartbeat = 3;
+  }
+}
+
+message Hello {
+  string token = 1;
+  string server_id = 2;
+  string agent_version = 3;
+  string hostname = 4;
+  int32 pid = 5;
+}
+
+message Heartbeat {
+  int64 unix_ms = 1;
+}
+
+message MetricFrame {
+  string server_id = 1;
+  int64 unix_ms = 2;
+  int64 seq = 3;
+  repeated Sample samples = 4;
+}
+
+message Sample {
+  string key = 1;      // 实例键 serverId|type|selector
+  string type = 2;
+  string selector = 3;
+  int32 status = 4;    // 1=ok 2=error 3=unsupported 4=blocked
+  double percent = 5;
+  double used = 6;
+  double total = 7;
+  string detail = 8;
+  string error = 9;
+  int32 interval_ms = 10;
+  double memory_percent = 11; // GPU 显存占用率
+  double temperature = 12;    // GPU 温度（°C）
+  double free_bytes = 13;     // 磁盘可用字节
+  int32 cores = 14;           // CPU 逻辑核数
+}
+
+message HubMessage {
+  oneof payload {
+    HelloAck ack = 1;
+    Heartbeat heartbeat = 2;
+    Shutdown shutdown = 3;
+  }
+}
+
+message HelloAck {
+  bool ok = 1;
+  string message = 2;
+  int32 heartbeat_timeout_seconds = 3;
+}
+
+message Shutdown {
+  string reason = 1;
+}

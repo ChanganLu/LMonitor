@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>LMonitor.Cli</RootNamespace>
+    <AssemblyName>Monitor</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <StartupObject>LMonitor.Cli.Program</StartupObject>
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>false</SelfContained>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.CommandLine" Version="2.0.15" />
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Monitor.Core\Monitor.Core.csproj" />
+    <ProjectReference Include="..\Monitor.Parsers\Monitor.Parsers.csproj" />
+    <ProjectReference Include="..\Monitor.Collectors\Monitor.Collectors.csproj" />
+    <ProjectReference Include="..\Monitor.Ui\Monitor.Ui.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="Exists('..\..\artifacts\agent\linux-x64\monitor-agent')">
+    <EmbeddedResource Include="..\..\artifacts\agent\linux-x64\monitor-agent" LogicalName="LMonitor.agent.linux-x64" />
+  </ItemGroup>
+</Project>

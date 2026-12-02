@@ -1,0 +1,11 @@
+{
+  "enabled": true,
+  "position": { "x": 27, "y": 677, "locked": false, "clickThrough": false, "width": 480 },
+  "rotation": { "intervalSeconds": 5, "mode": "sequential", "pauseOnHover": true },
+  "items": [
+    { "kind": "server", "serverId": "gpu-server", "types": ["cpu", "mem", "gpu", "disk"], "gpuMeasure": "utilization", "diskMeasure": "free" },
+    { "kind": "metric", "type": "gpu", "serverIds": ["gpu-server"], "gpuMeasure": "memory" },
+    { "kind": "metric", "type": "disk", "serverIds": ["gpu-server"], "diskMeasure": "free", "diskSelectors": ["/", "/data"] },
+    { "kind": "server", "serverId": "cpu-only", "types": ["cpu", "mem", "disk"] }
+  ]
+}
