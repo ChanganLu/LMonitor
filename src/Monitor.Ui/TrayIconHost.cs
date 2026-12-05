@@ -2,7 +2,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media.Imaging;
 using H.NotifyIcon;
-using H.NotifyIcon.Core;
 using LMonitor.Core.Localization;
 
 namespace LMonitor.Ui;
@@ -134,18 +133,6 @@ public sealed class TrayIconHost : IDisposable
         catch
         {
             // 菜单更新失败不影响主流程
-        }
-    }
-
-    public void Notify(string title, string message, bool critical)
-    {
-        try
-        {
-            _icon.ShowNotification(title, message, critical ? NotificationIcon.Error : NotificationIcon.Warning);
-        }
-        catch
-        {
-            // 系统通知不可用时忽略（Toast 仍会显示）
         }
     }
 
