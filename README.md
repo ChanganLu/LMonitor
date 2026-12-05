@@ -25,8 +25,8 @@ Acceptance evidence is in [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md).
 Download from [GitHub Releases](https://github.com/ChanganLu/LMonitor/releases):
 
 - `LMonitor-<version>-win-x64.exe`: self-contained single file, about 192.8 MiB, no .NET installation required (recommended);
-- `LMonitor-<version>-win-x64-framework-dependent.zip`: about 14.0 MiB compressed (32.8 MiB exe when extracted); requires .NET 8 Desktop Runtime x64;
-- `LMonitor-<version>-win-x64-folder.zip`: about 84.7 MiB compressed (198.7 MiB extracted), self-contained folder build for debugging or replacing DLLs;
+- `LMonitor-<version>-win-x64-framework-dependent.zip`: about 14.3 MiB compressed (32.8 MiB exe when extracted); requires .NET 8 Desktop Runtime x64;
+- `LMonitor-<version>-win-x64-folder.zip`: about 87.3 MiB compressed (198.7 MiB extracted), self-contained folder build for debugging or replacing DLLs;
 - `SHA256SUMS.txt`: download verification.
 
 See [`docs/RELEASE.md`](docs/RELEASE.md) for build composition, size rationale, and cross-platform plans.

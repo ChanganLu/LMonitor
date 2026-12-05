@@ -25,8 +25,8 @@ C# / .NET 8 + WPF 的 Windows 桌面监控程序：探测并持续跟踪 Linux �
 从 [GitHub Releases](https://github.com/ChanganLu/LMonitor/releases) 下载：
 
 - `LMonitor-<version>-win-x64.exe`：自包含单文件，约 192.8 MiB，无需安装 .NET（推荐）；
-- `LMonitor-<version>-win-x64-framework-dependent.zip`：约 14.0 MiB 压缩包（解压后 exe 32.8 MiB），需要 .NET 8 Desktop Runtime x64；
-- `LMonitor-<version>-win-x64-folder.zip`：约 84.7 MiB 压缩包（解压约 198.7 MiB），自包含文件夹版本，便于调试/替换 DLL；
+- `LMonitor-<version>-win-x64-framework-dependent.zip`：约 14.3 MiB 压缩包（解压后 exe 32.8 MiB），需要 .NET 8 Desktop Runtime x64；
+- `LMonitor-<version>-win-x64-folder.zip`：约 87.3 MiB 压缩包（解压约 198.7 MiB），自包含文件夹版本，便于调试/替换 DLL；
 - `SHA256SUMS.txt`：下载校验。
 
 构建产物构成、体积原因和跨平台规划见 [`docs/RELEASE.md`](docs/RELEASE.md)。

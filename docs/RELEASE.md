@@ -8,8 +8,8 @@ toast, and Windows credential storage are Windows-specific.
 | Asset | Size (approx.) | Requires .NET | Notes |
 |---|---:|---|---|
 | `LMonitor-0.9.1-win-x64.exe` | 192.8 MiB | no | self-contained single file; recommended default |
-| `LMonitor-0.9.1-win-x64-framework-dependent.zip` | 14.0 MiB compressed (32.8 MiB exe) | .NET 8 Desktop Runtime x64 | smaller download; DLLs are bundled into a single exe |
-| `LMonitor-0.9.1-win-x64-folder.zip` | 84.7 MiB compressed (198.7 MiB unpacked) | no | self-contained folder with the runtime and all DLLs |
+| `LMonitor-0.9.1-win-x64-framework-dependent.zip` | 14.3 MiB compressed (32.8 MiB exe) | .NET 8 Desktop Runtime x64 | smaller download; DLLs are bundled into a single exe |
+| `LMonitor-0.9.1-win-x64-folder.zip` | 87.3 MiB compressed (198.7 MiB unpacked) | no | self-contained folder with the runtime and all DLLs |
 | `SHA256SUMS.txt` | small | — | verify downloads |
 
 ## Why the self-contained exe is large
