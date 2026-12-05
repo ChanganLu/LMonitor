@@ -4,9 +4,11 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using LMonitor.Collectors;
 using LMonitor.Core.Config;
 using LMonitor.Core.Floating;
+using LMonitor.Core.Localization;
 using LMonitor.Core.Logging;
 using LMonitor.Core.Metrics;
 
@@ -20,6 +22,7 @@ public partial class ConfigEditorWindow : Window
     private FloatingBallConfig _ballDraft = new();
     private readonly List<ServerItem> _serverItems = new();
     private ServerConfig? _currentServer;
+    private bool _saved;
     private bool _syncing;
 
     private readonly List<MetricEditor> _localEditors = new();
@@ -65,6 +68,7 @@ public partial class ConfigEditorWindow : Window
     private CheckBox _appStartup = new();
     private CheckBox _appShowBall = new();
     private ComboBox _appTheme = new();
+    private ComboBox _appLanguage = new();
 
     public ConfigEditorWindow(AppRuntime runtime, LogHub log)
     {
@@ -86,7 +90,41 @@ public partial class ConfigEditorWindow : Window
         BuildBallForm();
         BuildAppForm();
         UpdatePreview();
-        StatusText.Text = "修改后点击“保存并热重载”。";
+        StatusText.Text = LanguageManager.T("修改后点击“保存并热重载”。");
+        Loaded += (_, _) => UiLanguage.Apply(this);
+        LanguageManager.Changed += OnLanguageManagerChanged;
+        Closed += (_, _) =>
+        {
+            LanguageManager.Changed -= OnLanguageManagerChanged;
+            RevertLanguageIfNeeded();
+        };
+    }
+
+    private void RevertLanguageIfNeeded()
+    {
+        if (_saved) return;
+        var persisted = _runtime.Config?.Config.App?.Language;
+        if (!string.IsNullOrWhiteSpace(persisted)) LanguageManager.SetLanguage(persisted);
+    }
+
+    private void OnLanguageManagerChanged() => Dispatcher.BeginInvoke(ApplyLanguage);
+
+    private void ApplyLanguage()
+    {
+        if (!IsLoaded) return;
+        CollectAll();
+        var selectedId = _currentServer?.Id;
+        UiLanguage.Apply(this);
+        BuildLocalForm();
+        RebuildServerList();
+        if (selectedId != null)
+        {
+            var index = _serverItems.FindIndex(i => i.Config.Id == selectedId);
+            if (index >= 0) ServerList.SelectedIndex = index;
+        }
+        BuildBallForm();
+        BuildAppForm();
+        UpdatePreview();
     }
 
     private static MonitorConfig CloneConfig(MonitorConfig config) =>
@@ -98,14 +136,15 @@ public partial class ConfigEditorWindow : Window
     private sealed class ServerItem
     {
         public required ServerConfig Config { get; init; }
-        public override string ToString() => $"{Config.Id}   ·   {Config.Host}" + (Config.Enabled ? "" : "  (禁用)");
+        public override string ToString() =>
+            $"{Config.Id}   ·   {Config.Host}" + (Config.Enabled ? "" : "  " + LanguageManager.T("禁用"));
     }
 
     // ---------------- 通用控件 ----------------
 
     private static TextBlock Label(string text) => new()
     {
-        Text = text,
+        Text = LanguageManager.T(text),
         FontSize = 11,
         Foreground = UiTheme.Brush(UiTheme.Muted),
         Margin = new Thickness(0, 8, 0, 3),
@@ -113,7 +152,7 @@ public partial class ConfigEditorWindow : Window
 
     private static TextBlock SectionTitle(string text) => new()
     {
-        Text = text,
+        Text = LanguageManager.T(text),
         FontSize = 14,
         FontWeight = FontWeights.SemiBold,
         Margin = new Thickness(0, 14, 0, 6),
@@ -121,7 +160,7 @@ public partial class ConfigEditorWindow : Window
 
     private static TextBlock Hint(string text) => new()
     {
-        Text = text,
+        Text = LanguageManager.T(text),
         FontSize = 10.5,
         Foreground = UiTheme.Brush(UiTheme.Muted),
         TextWrapping = TextWrapping.Wrap,
@@ -137,7 +176,7 @@ public partial class ConfigEditorWindow : Window
 
     private static CheckBox Check(string label, bool value) => new()
     {
-        Content = label,
+        Content = LanguageManager.T(label),
         IsChecked = value,
         VerticalAlignment = VerticalAlignment.Center,
         Margin = new Thickness(0, 6, 16, 0),
@@ -199,7 +238,7 @@ public partial class ConfigEditorWindow : Window
         LocalPanel.Children.Add(panel);
         LocalPanel.Children.Add(new Button
         {
-            Content = "添加本地指标",
+            Content = LanguageManager.T("添加本地指标"),
             HorizontalAlignment = HorizontalAlignment.Left,
             Margin = new Thickness(0, 8, 0, 0),
         });
@@ -320,7 +359,7 @@ public partial class ConfigEditorWindow : Window
             metricsPanel.Children.Add(editor);
         }
         ServerPanel.Children.Add(metricsPanel);
-        var addMetric = new Button { Content = "添加指标", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
+        var addMetric = new Button { Content = LanguageManager.T("添加指标"), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 8, 0, 0) };
         addMetric.Click += (_, _) =>
         {
             CommitServerForm();
@@ -331,14 +370,14 @@ public partial class ConfigEditorWindow : Window
 
         var testButton = new Button
         {
-            Content = "测试连接（echo ok + nvidia-smi -L）",
+            Content = LanguageManager.T("测试连接（echo ok + nvidia-smi -L）"),
             HorizontalAlignment = HorizontalAlignment.Left,
             Margin = new Thickness(0, 8, 6, 14),
         };
         testButton.Click += OnTestConnection;
-        var deployButton = new Button { Content = "部署 / 升级 Agent", Margin = new Thickness(0, 8, 6, 14) };
+        var deployButton = new Button { Content = LanguageManager.T("部署 / 升级 Agent"), Margin = new Thickness(0, 8, 6, 14) };
         deployButton.Click += OnDeployAgent;
-        var uninstallButton = new Button { Content = "卸载 Agent", Margin = new Thickness(0, 8, 6, 14) };
+        var uninstallButton = new Button { Content = LanguageManager.T("卸载 Agent"), Margin = new Thickness(0, 8, 6, 14) };
         uninstallButton.Click += OnUninstallAgent;
         var agentButtons = new WrapPanel();
         agentButtons.Children.Add(testButton);
@@ -401,7 +440,8 @@ public partial class ConfigEditorWindow : Window
     private void OnDeleteServer(object sender, RoutedEventArgs e)
     {
         if (ServerList.SelectedItem is not ServerItem item) return;
-        if (MessageBox.Show($"删除服务器 '{item.Config.Id}'？", "确认", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (MessageBox.Show(LanguageManager.F("删除服务器 '{0}'？", item.Config.Id), LanguageManager.T("确认"),
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         CommitServerForm();
         _draft.Servers.Remove(item.Config);
         RebuildServerList();
@@ -411,7 +451,8 @@ public partial class ConfigEditorWindow : Window
     {
         if (_currentServer == null)
         {
-            MessageBox.Show("请先选择服务器", "测试连接", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(LanguageManager.T("请先选择服务器"), LanguageManager.T("测试连接"),
+                MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         CommitServerForm();
@@ -429,18 +470,19 @@ public partial class ConfigEditorWindow : Window
         {
             server.Auth.KeyPath = SshConfigResolver.FirstExistingKey();
         }
-        StatusText.Text = $"正在测试 {server.Id} …";
+        StatusText.Text = LanguageManager.F("正在测试 {0} …", server.Id);
         try
         {
             var result = await _runtime.ProbeAsync(server, CancellationToken.None);
-            StatusText.Text = result.Ok ? "测试连接成功" : "测试连接失败";
-            ShowTextDialog(result.Ok ? $"测试连接成功 · {server.Id}" : $"测试连接失败 · {server.Id}",
+            StatusText.Text = LanguageManager.T(result.Ok ? "测试连接成功" : "测试连接失败");
+            ShowTextDialog(
+                LanguageManager.F(result.Ok ? "测试连接成功 · {0}" : "测试连接失败 · {0}", server.Id),
                 result.Ok ? result.Output : (result.Error + "\n\n" + result.Output));
         }
         catch (Exception ex)
         {
-            StatusText.Text = "测试连接失败";
-            ShowTextDialog("测试连接失败", ex.Message);
+            StatusText.Text = LanguageManager.T("测试连接失败");
+            ShowTextDialog(LanguageManager.T("测试连接失败"), ex.Message);
         }
     }
 
@@ -452,27 +494,28 @@ public partial class ConfigEditorWindow : Window
         var saved = _runtime.Config?.Config.Servers.Any(s => s.Id.Equals(id, StringComparison.OrdinalIgnoreCase)) == true;
         if (!saved)
         {
-            MessageBox.Show("请先保存配置，再部署 Agent（Agent 部署读取已保存的服务器与指标配置）。", "部署 Agent",
-                MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(LanguageManager.T("请先保存配置，再部署 Agent（Agent 部署读取已保存的服务器与指标配置）。"),
+                LanguageManager.T("部署 Agent"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        if (MessageBox.Show($"部署/升级 Agent 到 '{id}'？\n将上传 linux-x64 Agent 并用 SSH 反向隧道连接 Hub。", "部署 Agent",
+        if (MessageBox.Show(LanguageManager.F("部署/升级 Agent 到 '{0}'？\n将上传 linux-x64 Agent 并用 SSH 反向隧道连接 Hub。", id),
+                LanguageManager.T("部署 Agent"),
                 MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
         {
             return;
         }
-        StatusText.Text = $"正在部署 Agent 到 {id} …";
+        StatusText.Text = LanguageManager.F("正在部署 Agent 到 {0} …", id);
         try
         {
             var status = await _runtime.DeployAgentAsync(id, CancellationToken.None);
             StatusText.Text = $"Agent: {status.State} {status.Detail}";
-            ShowTextDialog($"Agent 部署结果 · {id}",
+            ShowTextDialog(LanguageManager.F("Agent 部署结果 · {0}", id),
                 $"state: {status.State}\ndetail: {status.Detail}\nendpoint: {status.Endpoint}\nbinary: {status.BinaryPath}\nremotePath: {status.RemotePath}\nlastHeartbeat: {status.LastHeartbeat}");
         }
         catch (Exception ex)
         {
-            StatusText.Text = "Agent 部署失败";
-            ShowTextDialog("Agent 部署失败", ex.Message);
+            StatusText.Text = LanguageManager.T("Agent 部署失败");
+            ShowTextDialog(LanguageManager.T("Agent 部署失败"), ex.Message);
         }
     }
 
@@ -480,12 +523,13 @@ public partial class ConfigEditorWindow : Window
     {
         if (_currentServer == null) return;
         var id = _currentServer.Id;
-        if (MessageBox.Show($"卸载 '{id}' 上的 Agent？\n将停止进程并删除远端 bin/ state/ 目录。", "卸载 Agent",
+        if (MessageBox.Show(LanguageManager.F("卸载 '{0}' 上的 Agent？\n将停止进程并删除远端 bin/ state/ 目录。", id),
+                LanguageManager.T("卸载 Agent"),
                 MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
         {
             return;
         }
-        StatusText.Text = $"正在卸载 {id} 上的 Agent …";
+        StatusText.Text = LanguageManager.F("正在卸载 {0} 上的 Agent …", id);
         try
         {
             var status = await _runtime.UninstallAgentAsync(id, CancellationToken.None);
@@ -493,8 +537,8 @@ public partial class ConfigEditorWindow : Window
         }
         catch (Exception ex)
         {
-            StatusText.Text = "Agent 卸载失败";
-            ShowTextDialog("Agent 卸载失败", ex.Message);
+            StatusText.Text = LanguageManager.T("Agent 卸载失败");
+            ShowTextDialog(LanguageManager.T("Agent 卸载失败"), ex.Message);
         }
     }
 
@@ -553,7 +597,7 @@ public partial class ConfigEditorWindow : Window
         }
 
         var buttons = new WrapPanel();
-        var addMetric = new Button { Content = "添加指标条目", Margin = new Thickness(0, 8, 6, 0) };
+        var addMetric = new Button { Content = LanguageManager.T("添加指标条目"), Margin = new Thickness(0, 8, 6, 0) };
         addMetric.Click += (_, _) =>
         {
             CommitBallForm();
@@ -568,7 +612,7 @@ public partial class ConfigEditorWindow : Window
             });
             BuildBallForm();
         };
-        var addServer = new Button { Content = "添加服务器条目", Margin = new Thickness(0, 8, 6, 0) };
+        var addServer = new Button { Content = LanguageManager.T("添加服务器条目"), Margin = new Thickness(0, 8, 6, 0) };
         addServer.Click += (_, _) =>
         {
             CommitBallForm();
@@ -583,7 +627,7 @@ public partial class ConfigEditorWindow : Window
             });
             BuildBallForm();
         };
-        var cleanup = new Button { Content = "清理失效项", Margin = new Thickness(0, 8, 6, 0) };
+        var cleanup = new Button { Content = LanguageManager.T("清理失效项"), Margin = new Thickness(0, 8, 6, 0) };
         cleanup.Click += (_, _) => CleanupBallItems();
         buttons.Children.Add(addMetric);
         buttons.Children.Add(addServer);
@@ -616,12 +660,13 @@ public partial class ConfigEditorWindow : Window
         var invalid = resolved.Where(r => r.State != BallItemState.Valid).Select(r => r.Item).ToHashSet();
         if (invalid.Count == 0)
         {
-            MessageBox.Show("没有失效条目。", "清理失效项", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(LanguageManager.T("没有失效条目。"), LanguageManager.T("清理失效项"),
+                MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         _ballDraft.Items.RemoveAll(i => invalid.Contains(i));
         BuildBallForm();
-        StatusText.Text = $"已清理 {invalid.Count} 个失效条目（保存后生效）";
+        StatusText.Text = LanguageManager.F("已清理 {0} 个失效条目（保存后生效）", invalid.Count);
     }
 
     // ---------------- 应用/SSH ----------------
@@ -658,14 +703,30 @@ public partial class ConfigEditorWindow : Window
         _appStartup = Check("开机自启（注册表 HKCU Run）", app.StartWithWindows || StartupManager.IsEnabled);
         _appShowBall = Check("启动时显示悬浮球", app.ShowBallOnStart);
         _appTheme = Combo(new[] { "dark", "light" }, string.Equals(app.Theme, "light", StringComparison.OrdinalIgnoreCase) ? "light" : "dark");
+        _appLanguage = Combo(new[] { "中文", "English" }, LanguageManager.IsEnglish ? "English" : "中文");
+        _appLanguage.SelectionChanged += OnAppLanguageChanged;
         var themeRow = new WrapPanel();
         themeRow.Children.Add(Field("主题（dark / light）", _appTheme));
+        themeRow.Children.Add(Field("语言（中文 / English）", _appLanguage));
         AppPanel.Children.Add(themeRow);
         AppPanel.Children.Add(_appDemo);
         AppPanel.Children.Add(_appAutoDemo);
         AppPanel.Children.Add(_appStartup);
         AppPanel.Children.Add(_appShowBall);
         AppPanel.Children.Add(Hint("保存后 FileSystemWatcher 触发热重载，无需重启进程。"));
+    }
+
+    private void OnAppLanguageChanged(object sender, SelectionChangedEventArgs e)
+    {
+        var language = _appLanguage.SelectedItem as string == "English"
+            ? LanguageManager.English
+            : LanguageManager.Chinese;
+        _draft.App ??= new AppSettings();
+        _draft.App.Language = language;
+        if (language != LanguageManager.Language)
+        {
+            LanguageManager.SetLanguage(language);
+        }
     }
 
     private void CommitAppForm()
@@ -685,6 +746,9 @@ public partial class ConfigEditorWindow : Window
         _draft.App.StartWithWindows = _appStartup.IsChecked == true;
         _draft.App.ShowBallOnStart = _appShowBall.IsChecked == true;
         _draft.App.Theme = _appTheme.SelectedItem as string ?? "dark";
+        _draft.App.Language = _appLanguage.SelectedItem as string == "English"
+            ? LanguageManager.English
+            : LanguageManager.Chinese;
     }
 
     // ---------------- 保存 / 预览 ----------------
@@ -707,7 +771,7 @@ public partial class ConfigEditorWindow : Window
             var errors = result.Diagnostics.Where(d => d.Level == DiagnosticLevel.Error).ToList();
             if (errors.Count > 0)
             {
-                ShowDiagnosticsDialog("配置校验失败，无法保存", errors);
+                ShowDiagnosticsDialog(LanguageManager.T("配置校验失败，无法保存"), errors);
                 return;
             }
 
@@ -738,7 +802,8 @@ public partial class ConfigEditorWindow : Window
             if (warnings.Count > 0)
             {
                 var text = string.Join("\n\n", warnings.Select(w => w.ToString()));
-                if (MessageBox.Show("保存前有以下警告（含自动修复）：\n\n" + text + "\n\n是否继续保存？", "配置警告",
+                if (MessageBox.Show(LanguageManager.F("保存前有以下警告（含自动修复）：\n\n{0}\n\n是否继续保存？", text),
+                        LanguageManager.T("配置警告"),
                         MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                 {
                     return;
@@ -747,6 +812,7 @@ public partial class ConfigEditorWindow : Window
 
             _runtime.SaveConfig(_draft);
             _runtime.SaveFloatingBall(_ballDraft);
+            _saved = true;
             UiTheme.Apply(_draft.App?.Theme);
             if (_draft.App?.StartWithWindows == true != StartupManager.IsEnabled)
             {
@@ -756,46 +822,60 @@ public partial class ConfigEditorWindow : Window
             {
                 logSink.Info("Config", "配置已保存，触发热重载");
             }
-            StatusText.Text = "已保存，热重载生效中…";
+            StatusText.Text = LanguageManager.T("已保存，热重载生效中…");
             DialogResult = true;
             Close();
         }
         catch (Exception ex)
         {
-            MessageBox.Show("保存失败: " + ex.Message, "配置编辑", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(LanguageManager.F("保存失败: {0}", ex.Message), LanguageManager.T("配置编辑"),
+                MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
     private void OnCancel(object sender, RoutedEventArgs e)
     {
+        RevertLanguageIfNeeded();
         DialogResult = false;
         Close();
     }
 
     private void OnReload(object sender, RoutedEventArgs e)
     {
-        if (MessageBox.Show("放弃未保存的修改并重新加载？", "重新加载", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (MessageBox.Show(LanguageManager.T("放弃未保存的修改并重新加载？"), LanguageManager.T("重新加载"),
+                MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         var loaded = _runtime.Store.Load();
         if (loaded.LoadError != null)
         {
-            MessageBox.Show(loaded.LoadError, "加载失败", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(loaded.LoadError, LanguageManager.T("加载失败"), MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
         _draft = CloneConfig(loaded.Config);
         _ballDraft = CloneBall(_runtime.Store.LoadFloatingBall(out _) ?? FloatingBallConfig.CreateDefault());
+        LanguageManager.SetLanguage(_draft.App?.Language);
+        UiLanguage.Apply(this);
         BuildLocalForm();
         RebuildServerList();
         BuildBallForm();
         BuildAppForm();
         UpdatePreview();
-        StatusText.Text = "已重新加载";
+        StatusText.Text = LanguageManager.T("已重新加载");
     }
 
     private void OnTabChanged(object sender, SelectionChangedEventArgs e)
     {
         try
         {
-            if (ReferenceEquals(e.OriginalSource, Tabs)) UpdatePreview();
+            if (ReferenceEquals(e.OriginalSource, Tabs))
+            {
+                UpdatePreview();
+                // WPF only realizes the selected tab's visual tree; translate newly created controls.
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+                {
+                    UpdateLayout();
+                    UiLanguage.Apply(this);
+                }));
+            }
         }
         catch
         {
@@ -815,7 +895,7 @@ public partial class ConfigEditorWindow : Window
         }
         catch (Exception ex)
         {
-            ConfigPreview.Text = "预览失败: " + ex.Message;
+            ConfigPreview.Text = LanguageManager.F("预览失败: {0}", ex.Message);
         }
     }
 
@@ -860,7 +940,7 @@ public partial class ConfigEditorWindow : Window
         };
         Grid.SetRow(box, 1);
         grid.Children.Add(box);
-        var ok = new Button { Content = "关闭", HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
+        var ok = new Button { Content = LanguageManager.T("关闭"), HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 8, 0, 0) };
         ok.Click += (_, _) => window.Close();
         Grid.SetRow(ok, 2);
         grid.Children.Add(ok);
@@ -904,8 +984,9 @@ public partial class ConfigEditorWindow : Window
             Margin = new Thickness(0, 0, 0, 8);
 
             _type = Combo(new[] { "cpu", "mem", "disk", "gpu" }, string.IsNullOrWhiteSpace(model.Type) ? "cpu" : model.Type);
-            _display = Combo(new[] { "(默认)", "line", "ring", "bar", "hidden" }, string.IsNullOrWhiteSpace(model.DisplayMode) ? "(默认)" : model.DisplayMode);
-            _vendor = Combo(new[] { "(默认)", "nvidia", "amd", "auto", "none" }, string.IsNullOrWhiteSpace(model.Vendor) ? "(默认)" : model.Vendor);
+            var defaultOption = LanguageManager.T("(默认)");
+            _display = Combo(new[] { defaultOption, "line", "ring", "bar", "hidden" }, string.IsNullOrWhiteSpace(model.DisplayMode) ? defaultOption : model.DisplayMode);
+            _vendor = Combo(new[] { defaultOption, "nvidia", "amd", "auto", "none" }, string.IsNullOrWhiteSpace(model.Vendor) ? defaultOption : model.Vendor);
             _measure = Combo(Array.Empty<string>(), "");
             _measure.Width = 130;
             _measure.DisplayMemberPath = nameof(MeasureChoice.Label);
@@ -943,11 +1024,11 @@ public partial class ConfigEditorWindow : Window
             var header = new DockPanel { LastChildFill = false };
             var title = new TextBlock
             {
-                Text = "指标",
+                Text = LanguageManager.T("指标"),
                 FontWeight = FontWeights.SemiBold,
                 VerticalAlignment = VerticalAlignment.Center,
             };
-            var removeButton = new Button { Content = "删除", Padding = new Thickness(8, 2, 8, 2) };
+            var removeButton = new Button { Content = LanguageManager.T("删除"), Padding = new Thickness(8, 2, 8, 2) };
             DockPanel.SetDock(removeButton, Dock.Right);
             removeButton.Click += (_, _) => remove(this);
             DockPanel.SetDock(title, Dock.Left);
@@ -977,15 +1058,15 @@ public partial class ConfigEditorWindow : Window
             {
                 "gpu" => new List<MeasureChoice>
                 {
-                    new("(默认 利用率)", "utilization"),
-                    new("显存利用率", "memory"),
-                    new("温度", "temperature"),
+                    new(LanguageManager.T("(默认 利用率)"), "utilization"),
+                    new(LanguageManager.T("显存利用率"), "memory"),
+                    new(LanguageManager.T("温度"), "temperature"),
                 },
                 "disk" => new List<MeasureChoice>
                 {
-                    new("(默认 占用率)", "usage"),
-                    new("占用率", "usage"),
-                    new("剩余空间", "free"),
+                    new(LanguageManager.T("(默认 占用率)"), "usage"),
+                    new(LanguageManager.T("占用率"), "usage"),
+                    new(LanguageManager.T("剩余空间"), "free"),
                 },
                 _ => new List<MeasureChoice>(),
             };
@@ -1004,14 +1085,15 @@ public partial class ConfigEditorWindow : Window
             Model.Type = _type.SelectedItem as string ?? "cpu";
             Model.Enabled = _enabled.IsChecked == true;
             var display = _display.SelectedItem as string;
-            Model.DisplayMode = string.IsNullOrEmpty(display) || display == "(默认)" ? null : display;
+            var defaultOption = LanguageManager.T("(默认)");
+            Model.DisplayMode = string.IsNullOrEmpty(display) || display == defaultOption ? null : display;
             Model.Measure = Model.Type is "gpu" or "disk" ? _measure.SelectedValue as string : null;
             Model.TrackGroups = Model.Type == "gpu" && !string.IsNullOrWhiteSpace(_trackGroups.Text)
                 ? _trackGroups.Text.Trim()
                 : null;
             Model.Interval = ParseDouble(_interval.Text, 10);
             var vendor = _vendor.SelectedItem as string;
-            Model.Vendor = Model.Type == "gpu" && !string.IsNullOrEmpty(vendor) && vendor != "(默认)" ? vendor : null;
+            Model.Vendor = Model.Type == "gpu" && !string.IsNullOrEmpty(vendor) && vendor != defaultOption ? vendor : null;
             if (Model.Type == "disk")
             {
                 var paths = _paths.Text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
@@ -1083,7 +1165,7 @@ public partial class ConfigEditorWindow : Window
             _metricRow.Children.Add(Field("类型", _type));
             var removeButton = new Button
             {
-                Content = "删除",
+                Content = LanguageManager.T("删除"),
                 Padding = new Thickness(8, 2, 8, 2),
                 VerticalAlignment = VerticalAlignment.Bottom,
                 Margin = new Thickness(0, 0, 0, 4),

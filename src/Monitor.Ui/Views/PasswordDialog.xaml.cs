@@ -8,7 +8,11 @@ public partial class PasswordDialog : Window
     {
         InitializeComponent();
         PromptText.Text = prompt;
-        Loaded += (_, _) => PasswordInput.Focus();
+        Loaded += (_, _) =>
+        {
+            UiLanguage.Apply(this);
+            PasswordInput.Focus();
+        };
     }
 
     public string Password => PasswordInput.Password;

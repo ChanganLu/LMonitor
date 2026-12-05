@@ -22,6 +22,10 @@ public static class ParserRegistry
     {
         if (request.ExitCode != 0)
         {
+            if (request.Instance.Type == MetricType.Gpu)
+            {
+                return GpuParser.Failure(request);
+            }
             var message = string.IsNullOrWhiteSpace(request.ErrorOutput)
                 ? $"命令退出码 {request.ExitCode}"
                 : Trim(request.ErrorOutput);
@@ -42,6 +46,10 @@ public static class ParserRegistry
         }
         catch (Exception ex)
         {
+            if (request.Instance.Type == MetricType.Gpu)
+            {
+                return GpuParser.Failure(request, $"ParseError: GPU parser exception: {ex.Message}");
+            }
             // 解析异常按 Unsupported 处理，避免把“格式不认识”误报为采集错误
             return Unsupported(request.Instance, $"解析失败: {ex.Message}");
         }

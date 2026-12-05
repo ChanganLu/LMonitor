@@ -119,6 +119,8 @@ public sealed class AppSettings
     public int HubListenPort { get; set; } = 17301;
     /// <summary>UI 主题：dark | light。</summary>
     public string Theme { get; set; } = "dark";
+    /// <summary>UI 语言：zh | en。</summary>
+    public string Language { get; set; } = "zh";
 }
 
 public static class ConfigJson

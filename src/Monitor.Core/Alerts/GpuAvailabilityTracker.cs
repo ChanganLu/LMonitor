@@ -1,3 +1,4 @@
+using LMonitor.Core.Localization;
 using LMonitor.Core.Metrics;
 
 namespace LMonitor.Core.Alerts;
@@ -98,11 +99,12 @@ public sealed class GpuAvailabilityTracker
                 if (elapsed < Threshold(state.NextThresholdIndex)) continue;
 
                 var label = members[0].ServerLabel ?? members[0].ServerId;
-                var message = $"{label} · GPU 组 {group.Label} 已连续空闲 {FormatDuration(elapsed)}，现在可用";
+                var message = LanguageManager.F("{0} · GPU 组 {1} 已连续空闲 {2}，现在可用",
+                    label, group.Label, FormatDuration(elapsed));
                 alertsToRaise.Add(new AlertEvent(
-                    AlertLevel.Warning,
+                    AlertLevel.Success,
                     members[0].Key,
-                    "GPU 可用",
+                    LanguageManager.T("GPU 可用"),
                     message,
                     0,
                     now));
@@ -127,8 +129,9 @@ public sealed class GpuAvailabilityTracker
 
     private static string FormatDuration(TimeSpan elapsed)
     {
-        if (elapsed.TotalMinutes < 60) return $"{elapsed.TotalMinutes:0} 分钟";
-        return $"{elapsed.TotalHours:0.#} 小时";
+        if (elapsed.TotalMinutes < 60)
+            return LanguageManager.F("{0} 分钟", elapsed.TotalMinutes.ToString("0"));
+        return LanguageManager.F("{0} 小时", elapsed.TotalHours.ToString("0.#"));
     }
 
     private sealed class GroupState

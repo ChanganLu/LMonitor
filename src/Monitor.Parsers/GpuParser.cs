@@ -17,14 +17,14 @@ public static class GpuParser
         var text = output.Trim();
         if (text.Length == 0)
         {
-            return ParserRegistry.Unsupported(request.Instance, "GPU 命令无输出（未检测到 GPU？）");
+            return Failure(request);
         }
 
         if (text.StartsWith('{') || text.StartsWith('['))
         {
             var rocm = TryParseRocm(request, text);
             if (rocm != null) return rocm;
-            return ParserRegistry.Unsupported(request.Instance, "rocm-smi JSON 格式无法识别");
+            return Failure(request, $"ParseError: unable to parse rocm-smi JSON: {Shorten(text)}");
         }
 
         if (text.Contains(','))
@@ -33,9 +33,18 @@ public static class GpuParser
             if (nvidia.Count > 0) return nvidia;
         }
 
-        return ParserRegistry.Unsupported(request.Instance,
-            "无法识别的 GPU 输出（支持 nvidia-smi CSV / rocm-smi --json）");
+        return Failure(request);
     }
+
+    /// <summary>GPU 采集失败统一为 Error；错误前缀包含 DriverMismatch/DeviceUnavailable/CommandFailed/ParseError。</summary>
+    public static IReadOnlyList<MetricSnapshot> Failure(ParseRequest request, string? error = null)
+    {
+        var message = error ?? GpuErrorClassifier.Classify(request);
+        return new[] { MetricSnapshot.Failed(request.Instance.Key, message, request.Source) };
+    }
+
+    private static string Shorten(string text) =>
+        text.Length <= 300 ? text : text[..300] + "…";
 
     private static List<MetricSnapshot> TryParseNvidia(ParseRequest request, string output)
     {

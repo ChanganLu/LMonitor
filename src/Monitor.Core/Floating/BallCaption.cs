@@ -1,3 +1,4 @@
+using LMonitor.Core.Localization;
 using LMonitor.Core.Metrics;
 
 namespace LMonitor.Core.Floating;
@@ -31,7 +32,7 @@ public static class BallCaption
         return sub.Instance.Type switch
         {
             MetricType.Cpu => "CPU",
-            MetricType.Mem => "内存",
+            MetricType.Mem => LanguageManager.T("内存"),
             _ => sub.Instance.Type.ToConfigName(),
         };
     }
@@ -54,7 +55,9 @@ public static class BallCaption
     private static string CpuSummary(MetricSnapshot? snap)
     {
         if (snap is not { Status: MetricStatus.Ok }) return StatusText(snap);
-        return snap.Cores is > 0 ? $"{snap.Cores} 逻辑核" : "逻辑核未知";
+        return snap.Cores is > 0
+            ? LanguageManager.F("{0} 逻辑核", snap.Cores)
+            : LanguageManager.T("逻辑核未知");
     }
 
     private static string MemSummary(MetricSnapshot? snap)
@@ -62,13 +65,15 @@ public static class BallCaption
         if (snap is not { Status: MetricStatus.Ok }) return StatusText(snap);
         double? free = snap.FreeBytes;
         if (free == null && snap.Total.HasValue && snap.Used.HasValue) free = snap.Total.Value - snap.Used.Value;
-        if (free.HasValue) return $"剩余 {free.Value / GiB:0.0} GiB";
-        return snap.Percent.HasValue ? $"已用 {snap.Percent.Value:0.0}%" : "等待数据";
+        if (free.HasValue) return LanguageManager.F("剩余 {0} GiB", (free.Value / GiB).ToString("0.0"));
+        return snap.Percent.HasValue
+            ? LanguageManager.F("已用 {0}%", snap.Percent.Value.ToString("0.0"))
+            : LanguageManager.T("等待数据");
     }
 
     private static string GpuSummary(IReadOnlyList<MetricInstance> group, Func<MetricInstance, MetricSnapshot?> latest, string measure)
     {
-        if (group.Count == 0) return "等待数据";
+        if (group.Count == 0) return LanguageManager.T("等待数据");
         if (measure is "memory" or "temperature")
         {
             var values = group
@@ -78,7 +83,9 @@ public static class BallCaption
                 .ToList();
             if (values.Count == 0) return StatusText(latest(group[0]));
             var average = values.Average();
-            return measure == "temperature" ? $"平均 {average:0}°C" : $"平均 {average:0}%";
+            return measure == "temperature"
+                ? LanguageManager.F("平均 {0}°C", average.ToString("0"))
+                : LanguageManager.F("平均 {0}%", average.ToString("0"));
         }
 
         var ok = 0;
@@ -91,7 +98,7 @@ public static class BallCaption
             if (GpuActivity.IsIdle(snap)) idle++;
         }
         if (ok == 0) return StatusText(latest(group[0]));
-        return $"空闲 {idle} / {group.Count}";
+        return LanguageManager.F("空闲 {0} / {1}", idle, group.Count);
     }
 
     private static double? GpuValue(MetricSnapshot? snap, string measure)
@@ -107,7 +114,7 @@ public static class BallCaption
 
     private static string DiskFreeSummary(IReadOnlyList<MetricInstance> group, Func<MetricInstance, MetricSnapshot?> latest)
     {
-        if (group.Count == 0) return "等待数据";
+        if (group.Count == 0) return LanguageManager.T("等待数据");
         double total = 0;
         var ok = 0;
         foreach (var instance in group)
@@ -119,12 +126,14 @@ public static class BallCaption
             total += free.Value;
             ok++;
         }
-        return ok > 0 ? $"共剩余 {total / GiB:0.0} GiB" : StatusText(latest(group[0]));
+        return ok > 0
+            ? LanguageManager.F("共剩余 {0} GiB", (total / GiB).ToString("0.0"))
+            : StatusText(latest(group[0]));
     }
 
     private static string DiskUsageSummary(IReadOnlyList<MetricInstance> group, Func<MetricInstance, MetricSnapshot?> latest)
     {
-        if (group.Count == 0) return "等待数据";
+        if (group.Count == 0) return LanguageManager.T("等待数据");
         double sum = 0;
         var ok = 0;
         foreach (var instance in group)
@@ -134,15 +143,25 @@ public static class BallCaption
             sum += p;
             ok++;
         }
-        return ok > 0 ? $"平均占用 {sum / ok:0.0}%" : StatusText(latest(group[0]));
+        return ok > 0
+            ? LanguageManager.F("平均占用 {0}%", (sum / ok).ToString("0.0"))
+            : StatusText(latest(group[0]));
     }
 
     private static string StatusText(MetricSnapshot? snap) => snap?.Status switch
     {
-        MetricStatus.Ok => "等待数据",
-        MetricStatus.Error => "采集失败",
-        MetricStatus.Blocked => "需 Agent",
-        MetricStatus.Unsupported => "不支持",
-        _ => "等待数据",
+        MetricStatus.Ok => LanguageManager.T("等待数据"),
+        MetricStatus.Error => ErrorType(snap.Error),
+        MetricStatus.Blocked => LanguageManager.T("需 Agent"),
+        MetricStatus.Unsupported => LanguageManager.T("不支持"),
+        _ => LanguageManager.T("等待数据"),
     };
+
+    private static string ErrorType(string? error)
+    {
+        if (string.IsNullOrWhiteSpace(error)) return LanguageManager.T("采集失败");
+        var colon = error.IndexOf(':');
+        var type = colon > 0 ? error[..colon].Trim() : error.Trim();
+        return LanguageManager.F("错误 {0}", type);
+    }
 }

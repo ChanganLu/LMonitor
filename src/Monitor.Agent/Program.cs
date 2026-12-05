@@ -287,6 +287,10 @@ internal sealed class AgentRunner
             var output = Shell.Run(batch.Script, 15000);
             var sections = batch.Split(output);
             var samples = new List<LMonitor.Protocol.Sample>();
+            var sampleKeys = new HashSet<InstanceKey>();
+            var gpuStates = _metrics.Where(m => m.Instance.Type == MetricType.Gpu).ToList();
+            var gpuOk = false;
+            string? gpuError = null;
 
             for (var i = 0; i < batch.Sections.Count && i < sections.Count; i++)
             {
@@ -295,9 +299,30 @@ internal sealed class AgentRunner
                 var request = new ParseRequest(section.Instance, section.Command, sectionOutput.Output,
                     sectionOutput.ExitCode, sectionOutput.Output, CollectSource.Agent, now);
                 var parsed = ParserRegistry.Parse(request);
+                if (section.Instance.Type == MetricType.Gpu)
+                {
+                    if (parsed.Any(s => s.Status == MetricStatus.Ok)) gpuOk = true;
+                    gpuError ??= parsed.FirstOrDefault(s => s.Status != MetricStatus.Ok)?.Error;
+                }
                 foreach (var snapshot in parsed)
                 {
                     samples.Add(ToSample(snapshot, section.Instance));
+                    sampleKeys.Add(snapshot.Key);
+                }
+            }
+
+            // GPU 命令失败时（例如 NVML driver/library mismatch），Parser 只能拿到一个请求实例的 key；
+            // 把同一服务器的所有 GPU 实例都标记为相同 Error，避免其余 GPU 静默等待并触发 Demo 回退。
+            if (gpuStates.Count > 0 && !gpuOk && gpuError != null)
+            {
+                foreach (var state in gpuStates)
+                {
+                    if (!sampleKeys.Add(state.Instance.Key)) continue;
+                    var failed = MetricSnapshot.Failed(state.Instance.Key, gpuError, CollectSource.Agent) with
+                    {
+                        Timestamp = now,
+                    };
+                    samples.Add(ToSample(failed, state.Instance));
                 }
             }
 

@@ -1,9 +1,11 @@
+using LMonitor.Core.Localization;
 using LMonitor.Core.Metrics;
 
 namespace LMonitor.Core.Alerts;
 
 public enum AlertLevel
 {
+    Success,
     Warning,
     Critical,
 }
@@ -63,8 +65,12 @@ public sealed class AlertEvaluator
             _lastFired[key] = now;
         }
 
-        var title = level == AlertLevel.Critical ? "严重告警" : "告警";
-        var message = $"{instance.ServerLabel ?? instance.ServerId} · {instance.DisplayName} 达到 {percent:0.0}%（阈值 {(level == AlertLevel.Critical ? instance.Critical : instance.Warn):0.#}%）";
+        var title = LanguageManager.T(level == AlertLevel.Critical ? "严重告警" : "告警");
+        var message = LanguageManager.F("{0} · {1} 达到 {2}%（阈值 {3}%）",
+            instance.ServerLabel ?? instance.ServerId,
+            instance.DisplayName,
+            percent.ToString("0.0"),
+            (level == AlertLevel.Critical ? instance.Critical : instance.Warn)?.ToString("0.#") ?? "");
         try
         {
             AlertRaised?.Invoke(new AlertEvent(level, instance.Key, title, message, percent, now));

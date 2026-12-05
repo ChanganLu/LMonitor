@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Windows;
 using LMonitor.Core.Config;
+using LMonitor.Core.Localization;
 using LMonitor.Core.Runtime;
 
 namespace LMonitor.Ui;
@@ -36,7 +37,8 @@ public sealed class WpfCredentialProvider : ICredentialProvider
         if (app == null) return Task.FromResult<string?>(null);
         app.Dispatcher.Invoke(() =>
         {
-            var dialog = new Views.PasswordDialog($"服务器 {server.Id}\n{server.User}@{server.Host}:{server.Port ?? 22}")
+            var dialog = new Views.PasswordDialog(LanguageManager.F("服务器 {0}\n{1}@{2}:{3}",
+                server.Id, server.User, server.Host, server.Port ?? 22))
             {
                 Owner = app.MainWindow,
             };
@@ -55,7 +57,7 @@ public sealed class WpfCredentialProvider : ICredentialProvider
         if (app == null) return Task.FromResult<string?>(null);
         app.Dispatcher.Invoke(() =>
         {
-            var dialog = new Views.PasswordDialog($"私钥 passphrase（{server.Id}）") { Owner = app.MainWindow };
+            var dialog = new Views.PasswordDialog(LanguageManager.F("私钥 passphrase（{0}）", server.Id)) { Owner = app.MainWindow };
             passphrase = dialog.ShowDialog() == true ? dialog.Password : "";
         });
         return Task.FromResult(passphrase);

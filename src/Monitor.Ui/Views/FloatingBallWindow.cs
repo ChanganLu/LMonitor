@@ -10,6 +10,7 @@ using System.Windows.Threading;
 using LMonitor.Collectors;
 using LMonitor.Core.Config;
 using LMonitor.Core.Floating;
+using LMonitor.Core.Localization;
 using LMonitor.Core.Logging;
 using LMonitor.Core.Metrics;
 
@@ -62,7 +63,7 @@ public sealed class FloatingBallWindow : Window
         _app = app;
         _config = runtime.FloatingBall ?? FloatingBallConfig.CreateDefault();
 
-        Title = "LMonitor 悬浮球";
+        Title = LanguageManager.T("LMonitor 悬浮球");
         WindowStyle = WindowStyle.None;
         AllowsTransparency = true;
         Background = Brushes.Transparent;
@@ -106,6 +107,7 @@ public sealed class FloatingBallWindow : Window
 
         RuntimeEvents();
         UiTheme.Changed += OnThemeChanged;
+        LanguageManager.Changed += OnLanguageChanged;
         SourceInitialized += (_, _) => ApplyClickThrough();
         IsVisibleChanged += (_, _) =>
         {
@@ -119,7 +121,11 @@ public sealed class FloatingBallWindow : Window
                 _rotateTimer.Stop();
             }
         };
-        Closed += (_, _) => UiTheme.Changed -= OnThemeChanged;
+        Closed += (_, _) =>
+        {
+            UiTheme.Changed -= OnThemeChanged;
+            LanguageManager.Changed -= OnLanguageChanged;
+        };
 
         MouseEnter += (_, _) => _hoverPaused = true;
         MouseLeave += (_, _) => _hoverPaused = false;
@@ -171,6 +177,14 @@ public sealed class FloatingBallWindow : Window
             // 主题切换失败不影响悬浮球
         }
     }
+
+    private void OnLanguageChanged() => Dispatcher.BeginInvoke(() =>
+    {
+        Title = LanguageManager.T("LMonitor 悬浮球");
+        BuildContextMenu();
+        ResolveItems();
+        BuildView(animate: false);
+    });
 
     private void ResolveItems()
     {
@@ -255,7 +269,7 @@ public sealed class FloatingBallWindow : Window
         _view = null;
         if (_items.Count == 0 || _index < 0)
         {
-            SetContent(BuildEmptyView("未配置悬浮球条目"), animate);
+            SetContent(BuildEmptyView(LanguageManager.T("未配置悬浮球条目")), animate);
             return;
         }
         var item = _items[_index];
@@ -352,7 +366,7 @@ public sealed class FloatingBallWindow : Window
         });
         stack.Children.Add(new TextBlock
         {
-            Text = "配置已失效",
+            Text = LanguageManager.T("配置已失效"),
             FontSize = 8,
             Foreground = UiTheme.Brush(UiTheme.Gray),
             HorizontalAlignment = HorizontalAlignment.Center,
@@ -411,11 +425,15 @@ public sealed class FloatingBallWindow : Window
             {
                 var snap = Latest(instance);
                 return snap == null
-                    ? $"{instance.Key}\n等待数据"
+                    ? $"{instance.Key}\n{LanguageManager.T("等待数据")}"
                     : $"{instance.Key}\n{snap.Status.ToDisplayText()} {snap.Percent:0.0}%\n{snap.Detail}\n{snap.Error}";
             }));
         }
-        ToolTip = $"{item.Title}\n单击切换下一项 · 拖动移动 · 右键菜单";
+        ToolTip = LanguageManager.F("{0}\n{1} · {2} · {3}",
+            item.Title,
+            LanguageManager.T("单击切换下一项"),
+            LanguageManager.T("拖动移动"),
+            LanguageManager.T("右键菜单"));
     }
 
     private void OnMouseLeftDown(object sender, MouseButtonEventArgs e)
@@ -459,7 +477,7 @@ public sealed class FloatingBallWindow : Window
     {
         var menu = new ContextMenu();
 
-        var lockItem = new MenuItem { Header = "锁定位置", IsCheckable = true, IsChecked = _locked };
+        var lockItem = new MenuItem { Header = LanguageManager.T("锁定位置"), IsCheckable = true, IsChecked = _locked };
         lockItem.Click += (_, _) =>
         {
             _locked = lockItem.IsChecked;
@@ -468,10 +486,10 @@ public sealed class FloatingBallWindow : Window
             _log.Info("Ball", _locked ? "悬浮球位置已锁定" : "悬浮球位置已解锁");
         };
 
-        var nextItem = new MenuItem { Header = "下一项" };
+        var nextItem = new MenuItem { Header = LanguageManager.T("下一项") };
         nextItem.Click += (_, _) => RotateNext(animated: true);
 
-        var throughItem = new MenuItem { Header = "鼠标穿透", IsCheckable = true, IsChecked = _clickThrough };
+        var throughItem = new MenuItem { Header = LanguageManager.T("鼠标穿透"), IsCheckable = true, IsChecked = _clickThrough };
         throughItem.Click += (_, _) =>
         {
             SetClickThrough(throughItem.IsChecked);
@@ -480,10 +498,10 @@ public sealed class FloatingBallWindow : Window
             _log.Info("Ball", _clickThrough ? "悬浮球已开启鼠标穿透（可从托盘菜单关闭）" : "悬浮球已关闭鼠标穿透");
         };
 
-        var cleanupItem = new MenuItem { Header = "清理失效项" };
+        var cleanupItem = new MenuItem { Header = LanguageManager.T("清理失效项") };
         cleanupItem.Click += (_, _) => CleanupInvalid();
 
-        var hideItem = new MenuItem { Header = "隐藏悬浮球" };
+        var hideItem = new MenuItem { Header = LanguageManager.T("隐藏悬浮球") };
         hideItem.Click += (_, _) => _app.ShowBall(false);
 
         menu.Items.Add(lockItem);

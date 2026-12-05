@@ -5,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using LMonitor.Collectors;
 using LMonitor.Core.Config;
+using LMonitor.Core.Localization;
 using LMonitor.Core.Logging;
 using LMonitor.Core.Metrics;
 using LMonitor.Core.Runtime;
@@ -35,6 +36,7 @@ public partial class MainWindow : Window
     private int _discoveredGpuCount = -1;
     private bool _logCollapsed;
     private bool _exiting;
+    private bool _syncingLanguage;
 
     public MainWindow(AppRuntime runtime, LogHub log, MonitorApp app)
     {
@@ -53,6 +55,8 @@ public partial class MainWindow : Window
         });
         _runtime.ConfigReloaded += _ => Dispatcher.BeginInvoke(Rebuild);
         _runtime.FloatingBallChanged += _ => Dispatcher.BeginInvoke(UpdateButtons);
+        LanguageManager.Changed += OnLanguageManagerChanged;
+        SyncLanguageBox();
 
         Rebuild();
         AppendPendingLogs();
@@ -62,11 +66,17 @@ public partial class MainWindow : Window
         _timer.Start();
 
         Closing += OnClosing;
-        Closed += (_, _) => UiTheme.Changed -= OnThemeChanged;
+        Closed += (_, _) =>
+        {
+            UiTheme.Changed -= OnThemeChanged;
+            LanguageManager.Changed -= OnLanguageManagerChanged;
+        };
         UiTheme.Changed += OnThemeChanged;
         Loaded += (_, _) =>
         {
+            UiLanguage.Apply(this);
             Rebuild();
+            SyncLanguageBox();
             ContentScroll.ScrollToTop();
         };
         LocationChanged += (_, _) => { };
@@ -84,6 +94,44 @@ public partial class MainWindow : Window
         catch
         {
             // 主题切换失败不影响刷新
+        }
+    }
+
+    private void OnLanguageManagerChanged() => Dispatcher.BeginInvoke(ApplyLanguage);
+
+    private void ApplyLanguage()
+    {
+        SyncLanguageBox();
+        UiLanguage.Apply(this);
+        Rebuild();
+        RenderLog();
+    }
+
+    private void SyncLanguageBox()
+    {
+        if (LanguageBox == null) return;
+        _syncingLanguage = true;
+        LanguageBox.SelectedIndex = LanguageManager.IsEnglish ? 1 : 0;
+        _syncingLanguage = false;
+    }
+
+    private void OnLanguageChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingLanguage) return;
+        var language = LanguageBox.SelectedIndex == 1 ? LanguageManager.English : LanguageManager.Chinese;
+        if (language == LanguageManager.Language) return;
+        LanguageManager.SetLanguage(language);
+        var config = _runtime.Config?.Config;
+        if (config == null) return;
+        config.App ??= new AppSettings();
+        config.App.Language = language;
+        try
+        {
+            _runtime.SaveConfig(config);
+        }
+        catch (Exception ex)
+        {
+            _log.Warn("Ui", $"保存语言设置失败: {ex.Message}");
         }
     }
 
@@ -125,7 +173,7 @@ public partial class MainWindow : Window
             var title = new TextBlock
             {
                 Text = serverId.Equals("local", StringComparison.OrdinalIgnoreCase)
-                    ? "本机 (Windows)"
+                    ? LanguageManager.T("本机 (Windows)")
                     : configServer?.Label ?? serverId,
                 FontSize = 14,
                 FontWeight = FontWeights.SemiBold,
@@ -292,9 +340,12 @@ public partial class MainWindow : Window
 
             var diagErrors = _runtime.Diagnostics.Count(d => d.Level == DiagnosticLevel.Error);
             var diagWarnings = _runtime.Diagnostics.Count(d => d.Level == DiagnosticLevel.Warning);
-            var paused = _runtime.Scheduler?.Paused == true ? " · 已暂停" : "";
-            SummaryText.Text = $"正常 {ok} · 错误 {errors} · 阻塞 {blocked} · 不支持 {unsupported}" +
-                               (diagErrors + diagWarnings > 0 ? $" · 配置告警 {diagErrors + diagWarnings}" : "") + paused;
+            var paused = _runtime.Scheduler?.Paused == true ? LanguageManager.T(" · 已暂停") : "";
+            SummaryText.Text = LanguageManager.F("正常 {0} · 错误 {1} · 阻塞 {2} · 不支持 {3}",
+                                   ok, errors, blocked, unsupported) +
+                               (diagErrors + diagWarnings > 0
+                                   ? LanguageManager.F(" · 配置告警 {0}", diagErrors + diagWarnings)
+                                   : "") + paused;
 
             var demoActive = _demo.Active;
             DemoBanner.Visibility = demoActive ? Visibility.Visible : Visibility.Collapsed;
@@ -302,8 +353,8 @@ public partial class MainWindow : Window
             {
                 var forced = _demo.Forced || _runtime.Config?.Config.App?.DemoMode == true;
                 DemoBannerText.Text = forced
-                    ? "演示模式：正在使用生成数据（app.demoMode / --demo），不会连接真实服务器"
-                    : "无真实数据，已自动回退为演示数据（配置不可达或首次启动）";
+                    ? LanguageManager.T("演示模式：正在使用生成数据（app.demoMode / --demo），不会连接真实服务器")
+                    : LanguageManager.T("无真实数据，已自动回退为演示数据（配置不可达或首次启动）");
             }
 
             UpdateButtons();
@@ -320,11 +371,18 @@ public partial class MainWindow : Window
         if (serverId.Equals("local", StringComparison.OrdinalIgnoreCase))
         {
             var local = _runtime.Local;
-            var text = local == null ? "本机" : $"本机 · {local.ModeDescription}";
-            var tooltip = local == null
-                ? "本地采集器未初始化"
-                : $"采集模式: {local.ModeDescription}\n管理员权限: {local.IsElevated}\nLibreHardwareMonitor: {(local.LhmAvailable ? "可用" : "不可用（降级到 PerformanceCounter + DriveInfo）")}";
-            return (text, tooltip);
+            var text = local == null
+                ? LanguageManager.T("本机")
+                : LanguageManager.F("本机 · {0}", LanguageManager.T(local.ModeDescription));
+            var health = local == null
+                ? LanguageManager.T("本地采集器未初始化")
+                : LanguageManager.F("采集模式: {0}\n管理员权限: {1}\nLibreHardwareMonitor: {2}",
+                    LanguageManager.T(local.ModeDescription),
+                    local.IsElevated,
+                    local.LhmAvailable
+                        ? LanguageManager.T("可用")
+                        : LanguageManager.T("不可用（降级到 PerformanceCounter + DriveInfo）"));
+            return (text, health);
         }
 
         var config = _runtime.Config?.Config.Servers.FirstOrDefault(s => s.Id.Equals(serverId, StringComparison.OrdinalIgnoreCase));
@@ -336,62 +394,74 @@ public partial class MainWindow : Window
         };
         var detail = new List<string>
         {
-            $"服务器: {config.Id}",
-            $"SSH: {config.User}@{config.Host}:{config.Port ?? 22}",
-            $"认证: {config.Auth?.Mode ?? "key"}",
+            LanguageManager.F("服务器: {0}", config.Id),
+            LanguageManager.F("SSH: {0}@{1}:{2}", config.User, config.Host, config.Port ?? 22),
+            LanguageManager.F("认证: {0}", config.Auth?.Mode ?? "key"),
         };
 
         var agent = _runtime.Agents?.GetStatus(serverId);
         if (agent == null)
         {
-            parts.Add(config.Agent?.Enabled == true ? "Agent: 等待启用" : "Agent: -");
-            detail.Add("Agent: 未初始化");
+            parts.Add(config.Agent?.Enabled == true
+                ? LanguageManager.T("Agent: 等待启用")
+                : "Agent: -");
+            detail.Add(LanguageManager.T("Agent: 未初始化"));
         }
         else
         {
+            var heartbeatSuffix = "";
+            if (agent.LastHeartbeat.HasValue)
+            {
+                var age = now - agent.LastHeartbeat.Value;
+                heartbeatSuffix = age.TotalSeconds < 2
+                    ? LanguageManager.T(" (刚刚有心跳)")
+                    : LanguageManager.F(" ({0}前心跳)", FormatAge(age));
+            }
             var agentText = agent.State switch
             {
-                AgentState.Active => $"Agent: 已连接{(agent.LastHeartbeat.HasValue ? $" ({FormatAge(now - agent.LastHeartbeat.Value)}前心跳)" : "")}",
-                AgentState.DeployFailed => $"Agent: DeployFailed: {agent.Detail}",
-                AgentState.Deploying => "Agent: 部署中…",
-                AgentState.Pending => "Agent: 等待部署",
-                AgentState.Stopped => "Agent: 未连接",
+                AgentState.Active => LanguageManager.F("Agent: 已连接{0}", heartbeatSuffix),
+                AgentState.DeployFailed => LanguageManager.F("Agent: DeployFailed: {0}", agent.Detail),
+                AgentState.Deploying => LanguageManager.T("Agent: 部署中…"),
+                AgentState.Pending => LanguageManager.T("Agent: 等待部署"),
+                AgentState.Stopped => LanguageManager.T("Agent: 未连接"),
                 _ => "Agent: -",
             };
             parts.Add(agentText);
-            detail.Add($"Agent 状态: {agent.State}");
-            detail.Add($"Agent 详情: {agent.Detail}");
-            if (agent.Endpoint is { Length: > 0 }) detail.Add($"Agent 连接目标: {agent.Endpoint}");
-            if (agent.BinaryPath is { Length: > 0 }) detail.Add($"Agent 二进制: {agent.BinaryPath}");
-            if (agent.RemotePath is { Length: > 0 }) detail.Add($"Agent 远端路径: {agent.RemotePath}");
-            if (agent.LastHeartbeat is { } hb) detail.Add($"最后心跳: {hb:HH:mm:ss}");
+            detail.Add(LanguageManager.F("Agent 状态: {0}", agent.State));
+            detail.Add(LanguageManager.F("Agent 详情: {0}", agent.Detail));
+            if (agent.Endpoint is { Length: > 0 }) detail.Add(LanguageManager.F("Agent 连接目标: {0}", agent.Endpoint));
+            if (agent.BinaryPath is { Length: > 0 }) detail.Add(LanguageManager.F("Agent 二进制: {0}", agent.BinaryPath));
+            if (agent.RemotePath is { Length: > 0 }) detail.Add(LanguageManager.F("Agent 远端路径: {0}", agent.RemotePath));
+            if (agent.LastHeartbeat is { } hb) detail.Add(LanguageManager.F("最后心跳: {0}", hb.ToString("HH:mm:ss")));
         }
 
         if (state?.LastError is { Length: > 0 } err)
         {
-            parts.Add($"错误: {Truncate(err, 80)}");
-            detail.Add($"最后错误: {err}");
+            parts.Add(LanguageManager.F("错误: {0}", Truncate(err, 80)));
+            detail.Add(LanguageManager.F("最后错误: {0}", err));
         }
         if (state?.LastSuccessUtc is { } last)
         {
-            parts.Add($"SSH 上次成功 {FormatAge(now - last)}前");
-            detail.Add($"SSH 上次成功: {last:HH:mm:ss}（{FormatAge(now - last)}前）");
+            var age = now - last;
+            parts.Add(age.TotalSeconds < 2
+                ? LanguageManager.T("SSH 刚刚成功")
+                : LanguageManager.F("SSH 上次成功 {0}前", FormatAge(age)));
+            detail.Add(LanguageManager.F("SSH 上次成功: {0}（{1}前）", last.ToString("HH:mm:ss"), FormatAge(age)));
         }
         else if (!string.IsNullOrEmpty(state?.LastError))
         {
-            parts.Add("SSH 尚未成功");
+            parts.Add(LanguageManager.T("SSH 尚未成功"));
         }
         if (state != null)
         {
-            detail.Add($"连续失败: {state.ConsecutiveFailures}");
-            detail.Add($"下次允许重试: {state.NextAllowedUtc:HH:mm:ss}");
+            detail.Add(LanguageManager.F("连续失败: {0}", state.ConsecutiveFailures));
+            detail.Add(LanguageManager.F("下次允许重试: {0}", state.NextAllowedUtc.ToString("HH:mm:ss")));
         }
         return (string.Join(" · ", parts), string.Join("\n", detail));
     }
 
     private static string FormatAge(TimeSpan age)
     {
-        if (age.TotalSeconds < 2) return "刚刚";
         if (age.TotalSeconds < 60) return $"{age.TotalSeconds:0}s";
         if (age.TotalMinutes < 60) return $"{age.TotalMinutes:0}m";
         return $"{age.TotalHours:0.0}h";
@@ -416,7 +486,7 @@ public partial class MainWindow : Window
         if (!_logCollapsed)
         {
             if (WarnOnlyCheck.IsChecked == true && entry.Level < LogLevel.Warn) return;
-            var text = entry.Format();
+            var text = LanguageManager.TranslateLog(entry.Format());
             LogList.Items.Add(new TextBlock
             {
                 Text = text,
@@ -443,7 +513,7 @@ public partial class MainWindow : Window
         foreach (var entry in _logEntries)
         {
             if (WarnOnlyCheck.IsChecked == true && entry.Level < LogLevel.Warn) continue;
-            var text = entry.Format();
+            var text = LanguageManager.TranslateLog(entry.Format());
             LogList.Items.Add(new TextBlock
             {
                 Text = text,
@@ -470,7 +540,9 @@ public partial class MainWindow : Window
         LogPanel.Height = _logCollapsed ? 34 : 180;
         ContentScroll.Padding = new Thickness(10, 10, 10, _logCollapsed ? 44 : 190);
         LogList.Visibility = _logCollapsed ? Visibility.Collapsed : Visibility.Visible;
-        LogCollapseButton.Content = _logCollapsed ? "展开日志" : "折叠日志";
+        LogCollapseButton.Content = _logCollapsed
+            ? LanguageManager.T("展开日志")
+            : LanguageManager.T("折叠日志");
     }
 
     private void OnPauseClick(object sender, RoutedEventArgs e)
@@ -490,8 +562,8 @@ public partial class MainWindow : Window
     private void UpdateButtons()
     {
         var paused = _runtime.Scheduler?.Paused == true;
-        PauseButton.Content = paused ? "继续监控" : "暂停监控";
-        BallButton.Content = _app.IsBallVisible ? "隐藏悬浮球" : "显示悬浮球";
-        ThemeButton.Content = UiTheme.Mode == UiThemeMode.Dark ? "浅色主题" : "深色主题";
+        PauseButton.Content = LanguageManager.T(paused ? "继续监控" : "暂停监控");
+        BallButton.Content = LanguageManager.T(_app.IsBallVisible ? "隐藏悬浮球" : "显示悬浮球");
+        ThemeButton.Content = LanguageManager.T(UiTheme.Mode == UiThemeMode.Dark ? "浅色主题" : "深色主题");
     }
 }

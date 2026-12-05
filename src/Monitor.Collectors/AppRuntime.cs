@@ -175,7 +175,13 @@ public sealed class AppRuntime : IAsyncDisposable
 
     private void OnAlert(AlertEvent alert)
     {
-        _log.Log(alert.Level == AlertLevel.Critical ? LogLevel.Error : LogLevel.Warn, "Alert", alert.Message);
+        var level = alert.Level switch
+        {
+            AlertLevel.Critical => LogLevel.Error,
+            AlertLevel.Success => LogLevel.Info,
+            _ => LogLevel.Warn,
+        };
+        _log.Log(level, "Alert", alert.Message);
         try { AlertRaised?.Invoke(alert); } catch { }
     }
 

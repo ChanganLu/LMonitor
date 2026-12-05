@@ -52,7 +52,7 @@ public sealed class SshCollector : IRemoteBatchExecutor, IAsyncDisposable
         {
             var output = await RunScriptAsync(server, batch.Script, _settings.CommandTimeoutSeconds, ct).ConfigureAwait(false);
             var sections = batch.Split(output);
-            var snapshots = ParseSections(batch, sections, CollectSource.Ssh);
+            var snapshots = ParseSections(batch, sections, instances, CollectSource.Ssh);
             return new BatchOutcome
             {
                 TransportOk = true,
@@ -92,7 +92,9 @@ public sealed class SshCollector : IRemoteBatchExecutor, IAsyncDisposable
         }
     }
 
-    private static List<MetricSnapshot> ParseSections(SshBatch batch, List<SshBatch.SectionOutput> sections, CollectSource source)
+    private static List<MetricSnapshot> ParseSections(
+        SshBatch batch, List<SshBatch.SectionOutput> sections,
+        IReadOnlyList<MetricInstance> instances, CollectSource source)
     {
         var now = DateTimeOffset.Now;
         var snapshots = new List<MetricSnapshot>();
@@ -120,6 +122,21 @@ public sealed class SshCollector : IRemoteBatchExecutor, IAsyncDisposable
                 }
             }
             snapshots.AddRange(parsed);
+        }
+
+        // GPU 命令失败时，Parser 通常只能返回一个请求实例的 key；将错误覆盖到同一批次的全部 GPU 实例。
+        if (instances.Any(i => i.Type == MetricType.Gpu) &&
+            !snapshots.Any(s => s.Key.Type == MetricType.Gpu && s.Status == MetricStatus.Ok))
+        {
+            var error = snapshots.FirstOrDefault(s => s.Key.Type == MetricType.Gpu && s.Status != MetricStatus.Ok)?.Error;
+            if (error != null)
+            {
+                var have = snapshots.Where(s => s.Key.Type == MetricType.Gpu).Select(s => s.Key).ToHashSet();
+                foreach (var instance in instances.Where(i => i.Type == MetricType.Gpu && !have.Contains(i.Key)))
+                {
+                    snapshots.Add(MetricSnapshot.Failed(instance.Key, error, source));
+                }
+            }
         }
         return snapshots;
     }

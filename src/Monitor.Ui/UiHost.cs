@@ -4,6 +4,7 @@ using System.Windows.Threading;
 using LMonitor.Collectors;
 using LMonitor.Core.Alerts;
 using LMonitor.Core.Config;
+using LMonitor.Core.Localization;
 using LMonitor.Core.Logging;
 using LMonitor.Ui.Views;
 
@@ -52,7 +53,7 @@ public static class UiHost
         {
             try
             {
-                MessageBox.Show("LMonitor 启动失败:\n" + ex, "LMonitor", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(LanguageManager.F("LMonitor 启动失败:\n{0}", ex), "LMonitor", MessageBoxButton.OK, MessageBoxImage.Error);
             }
             catch
             {
@@ -102,14 +103,21 @@ public sealed class MonitorApp : Application
 
         // 先订阅告警，再加载配置：首次采集可能在 Load 内完成，错过订阅会丢失首个 Toast
         Runtime.AlertRaised += OnAlert;
-        Runtime.ConfigReloaded += _ => Dispatcher.BeginInvoke(UpdateUi);
+        Runtime.ConfigReloaded += _ => Dispatcher.BeginInvoke(() =>
+        {
+            LanguageManager.SetLanguage(Runtime.Config?.Config.App?.Language);
+            UpdateUi();
+        });
 
         var loaded = Runtime.Load(startScheduler: true);
         if (loaded.LoadError != null)
         {
-            MessageBox.Show($"配置文件加载失败:\n{loaded.LoadError}\n\n路径: {Runtime.Store.ConfigPath}",
+            MessageBox.Show(LanguageManager.F("配置文件加载失败:\n{0}\n\n路径: {1}", loaded.LoadError, Runtime.Store.ConfigPath),
                 "LMonitor", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+
+        // 界面语言必须在创建任何窗口/托盘菜单之前确定。
+        LanguageManager.SetLanguage(Runtime.Config?.Config.App?.Language);
 
         // 配置加载后再应用主题：Theme.xaml 已合并，UiTheme 会就地更新共享画刷实例。
         UiTheme.Apply(Runtime.Config?.Config.App?.Theme);
@@ -169,7 +177,7 @@ public sealed class MonitorApp : Application
         try
         {
             Log.Error("Ui", $"未处理异常: {e.Exception}");
-            MessageBox.Show("发生未处理异常（已记录日志）:\n" + e.Exception.Message, "LMonitor",
+            MessageBox.Show(LanguageManager.F("发生未处理异常（已记录日志）:\n{0}", e.Exception.Message), "LMonitor",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         catch
@@ -282,7 +290,7 @@ public sealed class MonitorApp : Application
         }
         catch (Exception ex)
         {
-            MessageBox.Show("打开配置编辑失败: " + ex.Message, "LMonitor", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(LanguageManager.F("打开配置编辑失败: {0}", ex.Message), "LMonitor", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -302,20 +310,13 @@ public sealed class MonitorApp : Application
         {
             try
             {
-                ToastWindow.Show(alert.Title, alert.Message, alert.Level == AlertLevel.Critical);
+                // 只保留一个应用内 Toast；不要再调用系统/托盘通知，否则会同时出现两个弹窗。
+                ToastWindow.Show(alert.Title, alert.Message, alert.Level);
                 Runtime.LogSink.Debug("Ui", "Toast 已显示");
             }
             catch (Exception ex)
             {
                 Runtime.LogSink.Warn("Ui", $"Toast 显示失败: {ex}");
-            }
-            try
-            {
-                _tray?.Notify(alert.Title, alert.Message, alert.Level == AlertLevel.Critical);
-            }
-            catch (Exception ex)
-            {
-                Runtime.LogSink.Warn("Ui", $"托盘通知失败: {ex.Message}");
             }
         });
     }

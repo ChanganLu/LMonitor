@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using LMonitor.Core.Localization;
 using LMonitor.Core.Metrics;
 using OxyPlot;
 using OxyPlot.Axes;
@@ -84,10 +85,10 @@ public partial class MetricCard : UserControl
         _measure = NormalizeMeasure(instance.Measure, instance.Type);
         BuildMeasureOptions(instance);
         ApplyLayout(instance);
-        NameText.Text = instance.DisplayName;
+        NameText.Text = LanguageManager.T(instance.DisplayName);
         SubText.Text = BuildSubText(instance);
         DetailText.Text = "";
-        StatusText.Text = "等待数据";
+        StatusText.Text = LanguageManager.T("等待数据");
         ValueText.Text = "--";
         ApplyThemeColors();
         UiTheme.Changed += OnThemeChanged;
@@ -138,14 +139,14 @@ public partial class MetricCard : UserControl
         var options = instance.Type == MetricType.Gpu
             ? new List<MeasureOption>
             {
-                new("GPU 利用率", "utilization"),
-                new("显存利用率", "memory"),
-                new("GPU 温度", "temperature"),
+                new(LanguageManager.T("GPU 利用率"), "utilization"),
+                new(LanguageManager.T("显存利用率"), "memory"),
+                new(LanguageManager.T("GPU 温度"), "temperature"),
             }
             : new List<MeasureOption>
             {
-                new("占用率", "usage"),
-                new("剩余空间", "free"),
+                new(LanguageManager.T("占用率"), "usage"),
+                new(LanguageManager.T("剩余空间"), "free"),
             };
         _suppressMeasureChange = true;
         MeasureBox.ItemsSource = options;
@@ -195,7 +196,7 @@ public partial class MetricCard : UserControl
     public void Bind(MetricInstance instance)
     {
         Instance = instance;
-        NameText.Text = instance.DisplayName;
+        NameText.Text = LanguageManager.T(instance.DisplayName);
         SubText.Text = BuildSubText(instance);
         _measure = NormalizeMeasure(instance.Measure, instance.Type);
         BuildMeasureOptions(instance);
@@ -220,7 +221,7 @@ public partial class MetricCard : UserControl
         SourceText.Text = snapshot == null ? "—" : snapshot.Source.ToDisplayTag();
         SourceBadge.Background = UiColors.Brush(UiColors.SourceBadgeColor(snapshot?.Source ?? CollectSource.None));
         CoreText.Text = instance.Type == MetricType.Cpu && snapshot?.Cores is > 0
-            ? $"{snapshot.Cores} 逻辑核"
+            ? LanguageManager.F("{0} 逻辑核", snapshot.Cores)
             : "";
 
         if (instance.DisplayMode == DisplayMode.Ring)
@@ -244,11 +245,11 @@ public partial class MetricCard : UserControl
         if (snapshot == null || snapshot.Status == MetricStatus.Waiting)
         {
             ValueText.Text = "--";
-            DetailText.Text = snapshot?.Detail ?? "";
-            StatusText.Text = "等待数据";
+            DetailText.Text = LanguageManager.T(snapshot?.Detail ?? "");
+            StatusText.Text = LanguageManager.T("等待数据");
             StatusText.Foreground = UiTheme.Brush(UiTheme.Muted);
             RootBorder.BorderBrush = UiTheme.Brush(UiTheme.Border);
-            ShowOverlay("等待数据", UiTheme.Gray);
+            ShowOverlay(LanguageManager.T("等待数据"), UiTheme.Gray);
             return;
         }
 
@@ -257,23 +258,26 @@ public partial class MetricCard : UserControl
             ShowOverlay(null, color);
             ValueText.Text = valueText;
             ValueText.Foreground = UiColors.Brush(color);
-            DetailText.Text = detail;
+            DetailText.Text = LanguageManager.T(detail);
             var age = _now - snapshot.Timestamp;
-            StatusText.Text = age.TotalSeconds < 2 ? "更新于刚刚" : $"更新于 {FormatAge(age)} 前";
+            StatusText.Text = age.TotalSeconds < 2
+                ? LanguageManager.T("更新于刚刚")
+                : LanguageManager.F("更新于 {0} 前", FormatAge(age));
             StatusText.Foreground = UiTheme.Brush(UiTheme.Muted);
             RootBorder.BorderBrush = color == UiTheme.Green
                 ? UiTheme.Brush(UiTheme.Border)
                 : UiColors.Brush(color);
-            ToolTip = $"{instance.Key}\n{snapshot.Detail}\n来源: {snapshot.Source.ToDisplayTag()}\n状态: {snapshot.Status}";
+            ToolTip = LanguageManager.F("{0}\n{1}\n来源: {2}\n状态: {3}",
+                instance.Key, snapshot.Detail, snapshot.Source.ToDisplayTag(), snapshot.Status);
             return;
         }
 
         ShowOverlay(snapshot.Status switch
         {
-            MetricStatus.Blocked => "Agent 不可用",
-            MetricStatus.Unsupported => "不支持的输出格式",
-            MetricStatus.Error => "采集失败",
-            _ => snapshot.Status.ToDisplayText(),
+            MetricStatus.Blocked => LanguageManager.T("Agent 不可用"),
+            MetricStatus.Unsupported => LanguageManager.T("不支持的输出格式"),
+            MetricStatus.Error => LanguageManager.T("采集失败"),
+            _ => LanguageManager.T(snapshot.Status.ToDisplayText()),
         }, color);
         ValueText.Text = snapshot.Status == MetricStatus.Unsupported ? "N/A" : "!";
         ValueText.Foreground = UiColors.Brush(color);
@@ -340,7 +344,9 @@ public partial class MetricCard : UserControl
             if (_measure == "free")
             {
                 var free = snapshot.FreeBytes ?? (snapshot.Total.HasValue && snapshot.Used.HasValue ? snapshot.Total - snapshot.Used : null);
-                var freeText = free.HasValue ? $"剩余 {free.Value / 1024 / 1024 / 1024:0.0} GiB" : "--";
+                var freeText = free.HasValue
+                    ? LanguageManager.F("剩余 {0} GiB", (free.Value / 1024 / 1024 / 1024).ToString("0.0", CultureInfo.InvariantCulture))
+                    : "--";
                 return (free, "GiB", freeText, snapshot.Detail ?? "", UiColors.SeverityColor(instance, snapshot.Percent));
             }
             var percent = snapshot.Percent;

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using LMonitor.Core.Localization;
 using LMonitor.Core.Metrics;
 using OxyPlot;
 using OxyPlot.Annotations;
@@ -68,7 +69,7 @@ public sealed class GroupMetricCard : UserControl
 
         var title = new TextBlock
         {
-            Text = type == MetricType.Gpu ? "GPU" : "磁盘",
+            Text = type == MetricType.Gpu ? "GPU" : LanguageManager.T("磁盘"),
             FontSize = 13,
             FontWeight = System.Windows.FontWeights.SemiBold,
             VerticalAlignment = System.Windows.VerticalAlignment.Center,
@@ -163,14 +164,14 @@ public sealed class GroupMetricCard : UserControl
         var options = _type == MetricType.Gpu
             ? new List<MeasureOption>
             {
-                new("GPU 利用率", "utilization"),
-                new("显存利用率", "memory"),
-                new("GPU 温度", "temperature"),
+                new(LanguageManager.T("GPU 利用率"), "utilization"),
+                new(LanguageManager.T("显存利用率"), "memory"),
+                new(LanguageManager.T("GPU 温度"), "temperature"),
             }
             : new List<MeasureOption>
             {
-                new("占用率", "usage"),
-                new("剩余空间", "free"),
+                new(LanguageManager.T("占用率"), "usage"),
+                new(LanguageManager.T("剩余空间"), "free"),
             };
         _suppressMeasure = true;
         _measureBox.ItemsSource = options;
@@ -451,16 +452,18 @@ public sealed class GroupMetricCard : UserControl
         {
             var indices = _instances.Select(i => i.Selector).ToList();
             var idle = _latest.Count(GpuActivity.IsIdle);
-            return $"GPU [{string.Join(", ", indices)}] | 空闲 {idle} / {_instances.Count}";
+            return LanguageManager.F("GPU [{0}] | 空闲 {1} / {2}", string.Join(", ", indices), idle, _instances.Count);
         }
         var paths = _instances.Select(i => i.Selector).ToList();
         if (_measure == "free")
         {
             var freeGiB = _latest.Sum(s => s?.FreeBytes ?? 0) / 1024 / 1024 / 1024;
-            return $"磁盘 [{string.Join(", ", paths)}] | 共剩余 {freeGiB:0.0} GiB";
+            return LanguageManager.F("磁盘 [{0}] | 共剩余 {1} GiB",
+                string.Join(", ", paths), freeGiB.ToString("0.0", CultureInfo.InvariantCulture));
         }
         var percent = _latest.Where(s => s?.Percent != null).Select(s => s!.Percent!.Value).DefaultIfEmpty(0).Average();
-        return $"磁盘 [{string.Join(", ", paths)}] | 平均占用 {percent:0.0}%";
+        return LanguageManager.F("磁盘 [{0}] | 平均占用 {1}%",
+            string.Join(", ", paths), percent.ToString("0.0", CultureInfo.InvariantCulture));
     }
 
     private string BuildStatus()
@@ -470,17 +473,34 @@ public sealed class GroupMetricCard : UserControl
         var blocked = _latest.Count(s => s?.Status == MetricStatus.Blocked);
         var unsupported = _latest.Count(s => s?.Status == MetricStatus.Unsupported);
         var parts = new List<string>();
-        if (errors > 0) parts.Add($"错误 {errors}");
-        if (blocked > 0) parts.Add($"阻塞 {blocked}");
-        if (unsupported > 0) parts.Add($"不支持 {unsupported}");
-        if (ok == 0 && parts.Count == 0) parts.Add("等待数据");
+        if (errors > 0)
+        {
+            var firstError = _latest.FirstOrDefault(s => s?.Status == MetricStatus.Error && !string.IsNullOrWhiteSpace(s.Error))?.Error;
+            parts.Add(string.IsNullOrWhiteSpace(firstError)
+                ? LanguageManager.F("错误 {0}", errors)
+                : LanguageManager.F("错误 {0}: {1}", errors, TruncateError(firstError)));
+        }
+        if (blocked > 0) parts.Add(LanguageManager.F("阻塞 {0}", blocked));
+        if (unsupported > 0) parts.Add(LanguageManager.F("不支持 {0}", unsupported));
+        if (ok == 0 && parts.Count == 0) parts.Add(LanguageManager.T("等待数据"));
         if (ok > 0)
         {
             var latest = _latest.Where(s => s != null).Max(s => s!.Timestamp);
             var age = _now - latest;
-            parts.Add(age.TotalSeconds < 2 ? "更新于刚刚" : $"更新于 {FormatAge(age)} 前");
+            parts.Add(age.TotalSeconds < 2
+                ? LanguageManager.T("更新于刚刚")
+                : LanguageManager.F("更新于 {0} 前", FormatAge(age)));
         }
+        _status.ToolTip = string.Join("\n", _latest
+            .Where(s => s?.Status is MetricStatus.Error or MetricStatus.Blocked or MetricStatus.Unsupported)
+            .Select(s => $"{s!.Key}\n{s.Status}\n{s.Error}"));
         return string.Join(" · ", parts);
+    }
+
+    private static string TruncateError(string error)
+    {
+        var oneLine = error.Replace('\n', ' ').Trim();
+        return oneLine.Length <= 140 ? oneLine : oneLine[..140] + "…";
     }
 
     private static string FormatAge(TimeSpan age)

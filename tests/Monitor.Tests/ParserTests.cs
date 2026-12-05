@@ -135,11 +135,23 @@ public class ParserTests
     }
 
     [Fact]
-    public void Gpu_UnknownOutput_IsUnsupported()
+    public void Gpu_DeviceUnavailable_IsErrorWithType()
     {
         var inst = Inst(MetricType.Gpu, "0", "nvidia");
         var snap = Assert.Single(ParserRegistry.Parse(Req(inst, "No devices were found")));
-        Assert.Equal(MetricStatus.Unsupported, snap.Status);
+        Assert.Equal(MetricStatus.Error, snap.Status);
+        Assert.Contains("DeviceUnavailable", snap.Error);
+    }
+
+    [Fact]
+    public void Gpu_NvmlDriverMismatch_IsSpecificError()
+    {
+        var inst = Inst(MetricType.Gpu, "0", "nvidia");
+        var output = "Failed to initialize NVML: Driver/library version mismatch\nNVML library version: 595.112";
+        var snap = Assert.Single(ParserRegistry.Parse(Req(inst, output)));
+        Assert.Equal(MetricStatus.Error, snap.Status);
+        Assert.Contains("DriverMismatch", snap.Error);
+        Assert.Contains("595.112", snap.Error);
     }
 
     [Fact]

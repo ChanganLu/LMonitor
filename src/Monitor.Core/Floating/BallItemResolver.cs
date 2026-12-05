@@ -1,4 +1,5 @@
 using LMonitor.Core.Config;
+using LMonitor.Core.Localization;
 using LMonitor.Core.Metrics;
 
 namespace LMonitor.Core.Floating;
@@ -146,8 +147,8 @@ public static class BallItemResolver
             {
                 Item = item,
                 State = BallItemState.Invalid,
-                Reason = $"指标类型 '{item.Type}' 无法识别",
-                Title = "指标 · ?",
+                Reason = LanguageManager.F("指标类型 '{0}' 无法识别", item.Type),
+                Title = LanguageManager.T("指标 · ?"),
             };
         }
 
@@ -172,8 +173,8 @@ public static class BallItemResolver
             {
                 Item = item,
                 State = BallItemState.Invalid,
-                Reason = "配置已失效：选中的服务器下没有启用的该类型指标（或 GPU/磁盘过滤条件不匹配）",
-                Title = $"指标 · {MetricLabel(type, item)}",
+                Reason = LanguageManager.T("配置已失效：选中的服务器下没有启用的该类型指标（或 GPU/磁盘过滤条件不匹配）"),
+                Title = LanguageManager.F("指标 · {0}", MetricLabel(type, item)),
             };
         }
 
@@ -183,7 +184,7 @@ public static class BallItemResolver
             Item = item,
             State = BallItemState.Valid,
             SubItems = subs,
-            Title = $"指标 · {MetricLabel(type, item)}",
+            Title = LanguageManager.F("指标 · {0}", MetricLabel(type, item)),
         };
     }
 
@@ -192,18 +193,18 @@ public static class BallItemResolver
         var serverId = item.ServerId ?? item.ServerIds.FirstOrDefault();
         if (string.IsNullOrWhiteSpace(serverId))
         {
-            return new ResolvedBallItem { Item = item, State = BallItemState.Invalid, Reason = "未配置 serverId", Title = "服务器 · ?" };
+            return new ResolvedBallItem { Item = item, State = BallItemState.Invalid, Reason = LanguageManager.T("未配置 serverId"), Title = LanguageManager.T("服务器 · ?") };
         }
 
         var server = servers.FirstOrDefault(s => s.Id.Equals(serverId, StringComparison.OrdinalIgnoreCase));
-        var label = server?.Label ?? (serverId.Equals("local", StringComparison.OrdinalIgnoreCase) ? "本机" : serverId);
+        var label = server?.Label ?? (serverId.Equals("local", StringComparison.OrdinalIgnoreCase) ? LanguageManager.T("本机") : serverId);
         if (server != null && !server.Enabled)
         {
-            return new ResolvedBallItem { Item = item, State = BallItemState.Disabled, Reason = "服务器已禁用", Title = $"服务器 · {label}" };
+            return new ResolvedBallItem { Item = item, State = BallItemState.Disabled, Reason = LanguageManager.T("服务器已禁用"), Title = LanguageManager.F("服务器 · {0}", label) };
         }
         if (server == null && !serverId.Equals("local", StringComparison.OrdinalIgnoreCase))
         {
-            return new ResolvedBallItem { Item = item, State = BallItemState.Invalid, Reason = $"服务器 '{serverId}' 不存在", Title = $"服务器 · {serverId}" };
+            return new ResolvedBallItem { Item = item, State = BallItemState.Invalid, Reason = LanguageManager.F("服务器 '{0}' 不存在", serverId), Title = LanguageManager.F("服务器 · {0}", serverId) };
         }
 
         var availableTypes = all
@@ -232,8 +233,8 @@ public static class BallItemResolver
             {
                 Item = item,
                 State = BallItemState.Invalid,
-                Reason = "配置已失效：该服务器没有选中的启用指标",
-                Title = $"服务器 · {label}",
+                Reason = LanguageManager.T("配置已失效：该服务器没有选中的启用指标"),
+                Title = LanguageManager.F("服务器 · {0}", label),
             };
         }
 
@@ -243,7 +244,7 @@ public static class BallItemResolver
             Item = item,
             State = BallItemState.Valid,
             SubItems = subs,
-            Title = $"服务器 · {label}",
+            Title = LanguageManager.F("服务器 · {0}", label),
         };
     }
 
@@ -370,21 +371,21 @@ public static class BallItemResolver
     private static string MetricLabel(MetricType type, BallItem item) => type switch
     {
         MetricType.Cpu => "CPU",
-        MetricType.Mem => "内存",
+        MetricType.Mem => LanguageManager.T("内存"),
         MetricType.Gpu => NormalizeGpuMeasure(item.GpuMeasure) switch
         {
-            "memory" => "GPU显存",
-            "temperature" => "GPU温度",
-            _ => "GPU利用率",
+            "memory" => LanguageManager.T("GPU显存"),
+            "temperature" => LanguageManager.T("GPU温度"),
+            _ => LanguageManager.T("GPU利用率"),
         },
-        MetricType.Disk => NormalizeDiskMeasure(item.DiskMeasure) == "free" ? "磁盘剩余空间" : "磁盘占用",
+        MetricType.Disk => LanguageManager.T(NormalizeDiskMeasure(item.DiskMeasure) == "free" ? "磁盘剩余空间" : "磁盘占用"),
         _ => type.ToConfigName(),
     };
 
     public static string ServerLabel(string serverId, IReadOnlyList<ServerConfig> servers)
     {
         var server = servers.FirstOrDefault(s => s.Id.Equals(serverId, StringComparison.OrdinalIgnoreCase));
-        return server?.Label ?? (serverId.Equals("local", StringComparison.OrdinalIgnoreCase) ? "本机" : serverId);
+        return server?.Label ?? (serverId.Equals("local", StringComparison.OrdinalIgnoreCase) ? LanguageManager.T("本机") : serverId);
     }
 
     /// <summary>悬浮球子项底部的短服务器名：优先用显示名的第一个词（如 “3090 (…)” → “3090”）。</summary>

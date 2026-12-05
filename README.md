@@ -1,189 +1,212 @@
-# LMonitor — Windows 多服务器资源监控
+# LMonitor — Multi-server resource monitoring for Windows
 
-C# / .NET 8 + WPF 的 Windows 桌面监控程序：探测并持续跟踪 Linux 服务器与本地 Windows 计算机的 CPU、内存、GPU/显存、磁盘占用。
+**English** | [简体中文](README.zh.md)
+
+A Windows desktop monitor built with C# / .NET 8 and WPF. It discovers and continuously tracks CPU, memory, GPU/VRAM, and disk usage on Linux servers and the local Windows machine.
 
 [![CI](https://github.com/ChanganLu/LMonitor/actions/workflows/ci.yml/badge.svg)](https://github.com/ChanganLu/LMonitor/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-- **低频指标（interval >= 10s）**：SSH 批量采集（每台主机一次会话，SSH.NET）。
-- **高频指标（interval < 10s）**：由部署到服务器上的轻量 Linux Agent 通过 gRPC 推送；**绝不回落到高频 SSH**。
-- **三种形态**：命令行单次检测（JSON）、主窗口持续跟踪、桌面悬浮球轮播。
-- 服务器与指标用 `config.json` 配置，悬浮球用独立的 `floating-ball.json` 配置；修改后热重载，无需重启。
+- **Low-frequency metrics (`interval >= 10s`)**: batched SSH collection (one session per host, SSH.NET).
+- **High-frequency metrics (`interval < 10s`)**: a lightweight Linux Agent deployed on the server pushes samples over gRPC; **never falls back to high-frequency SSH**.
+- **Three surfaces**: one-shot CLI checks (JSON), the continuously updated main window, and a desktop floating-ball carousel.
+- **Chinese / English UI**: switch instantly from the main window or the configuration editor; the choice is persisted as `app.language`.
+- Servers and metrics live in `config.json`; the floating ball uses a separate `floating-ball.json`. Both hot-reload without restarting the process.
 
-本仓库已完成 M1–M7，并在两台测试服务器（地址与凭据已脱敏）上做了端到端验证。
-验收证据见 [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md)。
+The repository implements M1–M7 and has been verified end-to-end against two test servers (addresses and credentials are sanitized).
+Acceptance evidence is in [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md).
 
 ---
 
-## 1. 快速开始
+## 1. Quick start
 
-### 下载 Windows x64
+### Download Windows x64
 
-从 [GitHub Releases](https://github.com/ChanganLu/LMonitor/releases) 下载：
+Download from [GitHub Releases](https://github.com/ChanganLu/LMonitor/releases):
 
-- `LMonitor-<version>-win-x64.exe`：自包含单文件，约 192.7 MiB，无需安装 .NET（推荐）；
-- `LMonitor-<version>-win-x64-framework-dependent.zip`：约 14 MiB 压缩包（解压 32.7 MiB），需要 .NET 8 Desktop Runtime x64；
-- `LMonitor-<version>-win-x64-folder.zip`：约 85 MiB 压缩包（解压约 199 MiB），自包含文件夹版本，便于调试/替换 DLL；
-- `SHA256SUMS.txt`：下载校验。
+- `LMonitor-<version>-win-x64.exe`: self-contained single file, about 192.7 MiB, no .NET installation required (recommended);
+- `LMonitor-<version>-win-x64-framework-dependent.zip`: about 14.3 MiB compressed (32.7 MiB exe when extracted); requires .NET 8 Desktop Runtime x64;
+- `LMonitor-<version>-win-x64-folder.zip`: about 87.3 MiB compressed (~199 MiB extracted), self-contained folder build for debugging or replacing DLLs;
+- `SHA256SUMS.txt`: download verification.
 
-构建产物构成、体积原因和跨平台规划见 [`docs/RELEASE.md`](docs/RELEASE.md)。
+See [`docs/RELEASE.md`](docs/RELEASE.md) for build composition, size rationale, and cross-platform plans.
 
-### 运行（已打包）
+### Run the packaged build
 
 ```powershell
-.\dist\Monitor.exe                # 主窗口 + 托盘 + 悬浮球（按 floating-ball.json）
-.\dist\Monitor.exe --ball         # 只启动悬浮球
-.\dist\Monitor.exe --once --host example-cpu --metrics cpu,mem,disk:/    # 单次检测（JSON）
+.\dist\Monitor.exe                # main window + tray + floating ball (per floating-ball.json)
+.\dist\Monitor.exe --ball         # floating ball only
+.\dist\Monitor.exe --once --host example-cpu --metrics cpu,mem,disk:/    # one-shot JSON check
 ```
 
-`dist\Monitor.exe` 是自包含单文件（含 .NET 运行时与内嵌 linux-x64 Agent），无需安装 .NET。
-首次启动会在 `%LOCALAPPDATA%\LMonitor\` 生成：
+`dist\Monitor.exe` is a self-contained single file (including the .NET runtime and the embedded linux-x64 Agent), so no .NET installation is required.
+On first launch it creates the following under `%LOCALAPPDATA%\LMonitor\`:
 
 ```
-config.json            # 默认包含本机 + 两台示例服务器（192.0.2.x，请按需修改）
+config.json            # local machine + two sample servers (192.0.2.x); edit as needed
 floating-ball.json
-logs\monitor-*.log     # 文件日志（UI 日志面板的持久化副本）
-hub\hub.pfx            # Agent Hub 自签名 TLS 证书（自动生成）
-credentials\<id>.bin   # 仅 auth.mode=dpapi 时存在（DPAPI 加密，无明文）
-agents\linux-x64\monitor-agent  # 从内嵌资源解压的 Agent（可手工覆盖）
+logs\monitor-*.log     # file log (persistent copy of the UI log panel)
+hub\hub.pfx            # Agent Hub self-signed TLS certificate (generated automatically)
+credentials\<id>.bin   # only for auth.mode=dpapi (DPAPI-encrypted; no plaintext)
+agents\linux-x64\monitor-agent  # Agent extracted from the embedded resource (may be overridden)
 ```
 
-> 默认配置中的服务器地址是 RFC 5737 文档地址，不指向真实机器；请用「配置编辑」或直接编辑
-> `%LOCALAPPDATA%\LMonitor\config.json` 替换为你的主机、用户和私钥路径。
+> The sample server addresses use RFC 5737 documentation ranges and do not point to real machines.
+> Use the configuration editor (or edit `%LOCALAPPDATA%\LMonitor\config.json` directly) to replace them
+> with your host, user, and private-key path.
 
-### 从源码构建
+### Build from source
 
 ```powershell
-.\scripts\build.ps1                 # 构建 Agent（trim）+ 发布 dist\Monitor.exe（自包含单文件）
-.\scripts\release.ps1 -Version 0.9.0 # 生成三种 Windows x64 Release 资产 + SHA256SUMS
+.\scripts\build.ps1                 # build trimmed Agent + publish dist\Monitor.exe (self-contained single file)
+.\scripts\release.ps1 -Version 0.9.0 # produce three Windows x64 release assets + SHA256SUMS
 .\scripts\build-agent.ps1 -Mode trimmed
 dotnet build Monitor.sln
 dotnet test tests\Monitor.Tests\Monitor.Tests.csproj
 ```
 
-`scripts\build-agent.ps1` 的 `-Mode`：
+`scripts\build-agent.ps1` modes:
 
-| Mode | 产物 | 说明 |
+| Mode | Output | Notes |
 |---|---|---|
-| `trimmed`（默认） | ~16.7 MiB | 跨平台裁剪的单文件 Agent，Windows 上交叉发布，已实测可用 |
-| `selfcontained` | ~68 MiB | 不裁剪，最保守 |
-| `aot` | ~12 MiB | NativeAOT，**必须在 Linux 构建机执行**（.NET 8 不支持 cross-OS AOT） |
+| `trimmed` (default) | ~16.7 MiB | Cross-platform trimmed single-file Agent, cross-published on Windows; verified |
+| `selfcontained` | ~68 MiB | Untrimmed, most conservative |
+| `aot` | ~12 MiB | NativeAOT; **must run on a Linux build machine** (.NET 8 does not support cross-OS AOT) |
 
-`scripts\build.ps1` 会先构建 Agent 到 `artifacts\agent\linux-x64`，再发布 `dist\Monitor.exe`
-（约 192.7 MiB，内含 16.7 MiB 的 Agent 二进制）。发布时通过 `Monitor.Cli.csproj` 的
-`EmbeddedResource` 条件项把 Agent 嵌入单文件 exe。`scripts\release.ps1` 会额外生成
-自包含单文件、框架依赖单文件和自包含文件夹三种资产，详见 [`docs/RELEASE.md`](docs/RELEASE.md)。
+`scripts\build.ps1` first builds the Agent into `artifacts\agent\linux-x64`, then publishes `dist\Monitor.exe`
+(about 192.7 MiB, including the 16.7 MiB Agent binary). The Agent is embedded through the conditional
+`EmbeddedResource` item in `Monitor.Cli.csproj`. `scripts\release.ps1` additionally produces a self-contained
+single file, a framework-dependent single file, and a self-contained folder build; see [`docs/RELEASE.md`](docs/RELEASE.md).
 
 ---
 
-## 2. 项目结构
+## 2. Project layout
 
 ```
 Monitor.sln
-├─ src/Monitor.Core          // 配置模型/校验/实例展开、调度器、快照与环形缓冲、告警、日志
-├─ src/Monitor.Parsers       // CPU/内存/磁盘/GPU Parser、Linux 命令模板、SSH/Agent 共用批量脚本
-├─ src/Monitor.Collectors    // LocalCollector(LibreHardwareMonitor)、SshCollector、AgentHub、AgentManager
-├─ src/Monitor.Agent         // Linux 单文件 Agent（gRPC 客户端，单向上报）
-├─ src/Monitor.Ui            // WPF 主窗口、悬浮球、托盘、配置编辑、Toast
-├─ src/Monitor.Cli           // Monitor.exe 入口（CLI + GUI 宿主）
-├─ src/Protos/monitor.proto  // Agent 协议（Hello/Frame/Heartbeat）
-├─ tests/Monitor.Tests       // xUnit：配置契约、Parser、调度、历史缓冲、悬浮球解析、热重载
+├─ src/Monitor.Core          // config models/validation/instance expansion, scheduler, snapshots/ring buffers, alerts, logging, localization
+├─ src/Monitor.Parsers       // CPU/memory/disk/GPU parsers, Linux command templates, shared SSH/Agent batch script
+├─ src/Monitor.Collectors    // LocalCollector (LibreHardwareMonitor), SshCollector, AgentHub, AgentManager
+├─ src/Monitor.Agent         // Linux single-file Agent (gRPC client, unidirectional reporting)
+├─ src/Monitor.Ui            // WPF main window, floating ball, tray, configuration editor, Toast
+├─ src/Monitor.Cli           // Monitor.exe entry point (CLI + GUI host)
+├─ src/Protos/monitor.proto  // Agent protocol (Hello/Frame/Heartbeat)
+├─ tests/Monitor.Tests       // xUnit: config contract, parsers, scheduling, history buffers, ball resolution, hot reload, localization
 ├─ scripts/                  // build.ps1 / release.ps1 / build-agent.ps1 / run-tests.ps1
-├─ samples/                  // 配置样例
-├─ docs/ACCEPTANCE.md        // 8 条验收标准的实测证据
-└─ artifacts/                // 测试截图与实测日志片段（本地）
+├─ samples/                  // sample configurations
+├─ docs/ACCEPTANCE.md        // measured evidence for the 8 acceptance criteria
+└─ artifacts/                // test screenshots and captured logs (local)
 ```
 
 ---
 
-## 3. 核心契约（改动前必读）
+## 3. Core contracts (read before changing behavior)
 
-### 3.1 实例键
+### 3.1 Instance key
 
-配置层与运行层分离：`config.json` 里的每一条 `metric` 是**模板**，加载时展开为若干
-`MetricInstance`。实例唯一键为：
+The configuration and runtime layers are separate: each `metric` in `config.json` is a **template** that expands
+into one or more `MetricInstance` values. The unique instance key is:
 
 ```
 (serverId, metricType, selector)
-字符串形式：serverId|type|selector   （selector 为空时省略，如 clab|cpu）
-本地计算机 serverId 固定为 "local"，服务器 id 不允许叫 "local"。
+String form: serverId|type|selector   (selector omitted when empty, e.g. clab|cpu)
+The local machine always has serverId "local"; server ids may not be "local".
 ```
 
-- 磁盘：每个 `paths` 元素一个实例，selector 为路径。
-- GPU：每个显示的索引一个实例，selector 为索引字符串（`"0"`）；采集永远查询全部 GPU。
-- CPU/内存：selector 为空。
+- Disk: one instance per `paths` entry; selector is the path.
+- GPU: one instance per displayed index; selector is the index string (e.g. `"0"`); collection always queries all GPUs.
+- CPU/memory: empty selector.
 
-调度、快照、悬浮球、CLI 一律用实例键引用，**不用配置数组下标**。
+Scheduling, snapshots, the floating ball, and the CLI all reference the instance key, **never a configuration array index**.
 
-### 3.2 三条正交的语义轴
+### 3.2 Three orthogonal semantic axes
 
-| 字段 | 管什么 | 不影响什么 |
+| Field | Controls | Does not affect |
 |---|---|---|
-| `enabled` | 是否采集 | 被禁用则不采集也不显示 |
-| `displayMode` | 主窗口如何渲染（line/ring/bar/hidden） | 不影响是否采集 |
-| `measure` | GPU 取值维度（utilization/memory/temperature）或磁盘取值维度（usage/free） | 不影响采集；主窗口分组卡片/悬浮球可切换 |
-| `floating-ball.json` 的 `items` | 悬浮球展示什么 | 不影响主窗口与采集 |
+| `enabled` | whether the metric is collected | disabled metrics are neither collected nor displayed |
+| `displayMode` | how the main window renders it (line/ring/bar/hidden) | whether it is collected |
+| `measure` | GPU dimension (utilization/memory/temperature) or disk dimension (usage/free) | collection; group cards and the ball can switch it |
+| `items` in `floating-ball.json` | what the floating ball shows | the main window and collection |
 
-一个指标可以 `enabled: true` + `displayMode: "hidden"` + 被悬浮球引用：它只出现在悬浮球
-（与 CLI 输出）中，主窗口不显示。代码与测试（`BallItem_HiddenMetric_IsValid`）都覆盖了这一点。
+A metric may be `enabled: true` + `displayMode: "hidden"` + referenced by the floating ball: it appears only in the
+ball (and CLI output), not in the main window. Code and tests (`BallItem_HiddenMetric_IsValid`) cover this.
 
-服务器级 `enabled: false` 会级联禁用其下所有指标（不展开实例、不采集、不显示）。
+A server with `enabled: false` cascades to all its metrics (they are not expanded, collected, or displayed).
 
-### 3.3 GPU 采集全部、显示按索引过滤
+### 3.3 Collect all GPUs, display by index
 
-GPU 命令永远查询全部 GPU（`nvidia-smi` 不带 `-i`，`rocm-smi --json` 全量），
-`gpuIndices` 只决定主窗口与默认悬浮球轮播包含哪些 GPU。因此：
+GPU commands always query every GPU (`nvidia-smi` without `-i`; full `rocm-smi --json`).
+`gpuIndices` only decides which GPUs the main window and the default ball carousel include. Therefore:
 
-- CLI `--once --metrics gpu:5` 只输出 `gpu:5` 一条，但底层只执行一次全量 GPU 采集；
-- 切换显示范围不需要重新采集，所有 GPU 的历史缓冲都在 `SnapshotStore` 里持续累积；
-- `gpuIndices` 为空 = 显示全部 GPU（加载器会生成一个种子实例用于调度，UI 自动纳入发现到的其它索引）。
+- CLI `--once --metrics gpu:5` outputs only `gpu:5`, while the underlying GPU command still runs once for all GPUs;
+- Changing the display range requires no new collection; histories for every GPU keep accumulating in `SnapshotStore`;
+- Empty `gpuIndices` = display all GPUs (the loader creates one seed instance for scheduling; the UI adds discovered indices automatically).
 
-磁盘的 `paths` 是采集目标（无法枚举未知挂载点），采集到的路径都可显示；要隐藏某条可用
-`displayMode` 或悬浮球精确引用控制。
+Disk `paths` are collection targets (unknown mounts cannot be enumerated); every collected path can be displayed.
+Hide one with `displayMode` or by referencing a precise selector in the ball.
 
-### 3.4 所有 displayMode 都维护历史
+### 3.4 Every displayMode maintains history
 
-`line`、`ring`、`bar`、`hidden` **一律维护定长环形历史缓冲**：
+`line`, `ring`, `bar`, and `hidden` all keep fixed-length ring history:
 
-- `line`：300 点（`app.historyPoints` 可调）；
-- `ring`/`bar`/`hidden`：最多 60 点，但**不得为 0**；
-- 热重载切换 displayMode 只调整容量（`MetricHistory.Resize`），**不重建、不清空**；
-- 从 ring 改成 line 后立即能画出已积累的历史曲线（验收 3，见 `artifacts/switch-before.png` / `switch-after.png`）。
-- `measure`（GPU 温度/显存、磁盘剩余空间）只改变取值维度，使用同一份历史缓冲。
+- `line`: 300 points (`app.historyPoints` is configurable);
+- `ring`/`bar`/`hidden`: at most 60 points, but **never 0**;
+- Switching displayMode during hot reload only resizes the buffer (`MetricHistory.Resize`); it **does not rebuild or clear** it;
+- After switching ring → line, the accumulated curve is immediately visible (acceptance #3; `artifacts/switch-before.png` / `switch-after.png`);
+- `measure` (GPU temperature/VRAM, disk free space) changes only the value dimension and uses the same history buffer.
 
-### 3.5 高频强制 Agent
+### 3.5 High-frequency metrics require the Agent
 
-**任何 `interval < 10s` 的服务器指标，若所属服务器 `agent.enabled != true`，配置加载时无效**：
+**Any server metric with `interval < 10s` is invalid at load time unless its server has `agent.enabled == true`:**
 
-1. `agent` 存在但 `enabled: false` → 自动改为 `true` 并记 warning；
-2. 完全未配置 `agent` → 自动补全 `agent.enabled: true` 并记 warning；
-3. Agent 部署失败（不可写 / noexec / 网络不可达）→ 该指标 `Blocked`，主窗口显示
-   “需 Agent 但部署失败”，**绝不回落高频 SSH**。
+1. `agent` exists but `enabled: false` → automatically set to `true` and a warning is recorded;
+2. No `agent` block at all → `agent.enabled: true` is added and a warning is recorded;
+3. Agent deployment fails (not writable / noexec / unreachable) → the metric becomes `Blocked`; the main window
+   shows "Agent required but deployment failed"; **there is no high-frequency SSH fallback**.
 
-规则在 `ConfigValidator` 与 `Scheduler.ApplyInstances` 两处实现，防止热重载绕过。
-SSH 批量采集只服务 `interval >= 10s` 的指标。
+The rule is enforced in both `ConfigValidator` and `Scheduler.ApplyInstances` so hot reload cannot bypass it.
+SSH batching serves only metrics with `interval >= 10s`.
 
-### 3.6 GPU 跟踪组与可用性提醒
+### 3.6 GPU track groups and availability alerts
 
-GPU 指标可以配置一个或多个**跟踪组**（`trackGroups`），格式示例：
+A GPU metric may define one or more **track groups** (`trackGroups`), for example:
 
 ```json
 "trackGroups": "[0, 1, 2, 3], [4, 5, 6, 7]"
 ```
 
-也接受 `0-3; 4-7`、`[[0,1,2,3],[4,5,6,7]]`；空字符串表示不跟踪。
+`0-3; 4-7` and `[[0,1,2,3],[4,5,6,7]]` are also accepted; an empty string disables tracking.
 
-- 判断“GPU 空闲”时**同时看利用率和显存**：利用率 `< 10%` 且已用显存 `<= 20 MiB` 才算空闲。
-  20 MiB 阈值用于排除 gdm/驱动等系统占用（常见 4 MiB），避免 0% 利用率但显存被大模型占满的卡被误判。
-- 组内所有 GPU 连续空闲 **5 分钟**后提醒一次；之后在同一段连续空闲期内，于 **15 分钟、1 小时、
-  2 小时、6 小时**各提醒一次，之后每 **6 小时**提醒一次（这些时间点都从开始空闲时计时）。
-- 任意一张卡恢复工作、快照缺失或超过 2 分钟未更新 → 计时清零，下次重新从 5 分钟开始。
-- Demo 数据不会触发提醒；提醒通过现有 Toast/托盘 Alert 通道发出，标题为 `GPU 可用`。
-- 组里的索引必须在实际 GPU 实例/历史中存在（`gpuIndices` 为空时也会从发现到的 GPU 历史补齐）。
+- "GPU idle" considers **both utilization and VRAM**: utilization `< 10%` and used VRAM `<= 20 MiB`.
+  The 20 MiB threshold tolerates gdm/driver allocations (commonly 4 MiB) so a 0%-utilization GPU with a large model
+  resident is not misclassified as idle.
+- When every GPU in a group has been idle continuously for **5 minutes**, an alert fires; during the same idle period
+  it fires again at **15 minutes, 1 hour, 2 hours, and 6 hours**, then every **6 hours** (all measured from the start
+  of the idle period).
+- Any GPU resuming work, a missing snapshot, or a snapshot older than 2 minutes resets the timer; the next alert starts
+  again at 5 minutes.
+- Demo data never triggers alerts; alerts use the in-app Toast channel (success is green) and the title `GPU available`.
+- Every index in a group must exist in the actual GPU instances/history (discovered GPU histories fill in when
+  `gpuIndices` is empty).
+
+### 3.7 GPU collection failure classification
+
+Common `nvidia-smi` failures on GPU servers are shown as **Error** with a specific type prefix:
+
+| Prefix | Typical cause |
+|---|---|
+| `DriverMismatch` | `Failed to initialize NVML: Driver/library version mismatch`; kernel driver and user-space NVML differ |
+| `DeviceUnavailable` | GPU not passed through to a container, GPU lost/busy, cannot communicate with the driver |
+| `CommandFailed` | Non-zero exit, permission denied, command not found |
+| `ParseError` | Command succeeded but output cannot be parsed |
+| `NoOutput` | Command produced no output |
+
+This is a problem with the monitored server's driver/environment, not an Agent or parser bug. The Agent expands the
+error to every GPU instance on that server, and the main window shows a red error instead of demo data.
 
 ---
 
-## 4. 配置文件参考
+## 4. Configuration reference
 
 ### 4.1 `config.json`
 
@@ -201,19 +224,19 @@ GPU 指标可以配置一个或多个**跟踪组**（`trackGroups`），格式�
   "servers": [
     {
       "id": "gpu-server",
-      "label": "可选显示名",
-      "host": "192.0.2.100",              // 示例地址；请替换为你的服务器
+      "label": "Optional display name",
+      "host": "192.0.2.100",              // sample address; replace with your server
       "user": "monitor",
       "port": 22,
       "enabled": true,
       "auth": { "mode": "key", "keyPath": "~/.ssh/id_ed25519" },
       "agent": {
         "enabled": true,
-        "path": "~/.monitor-agent",        // 缺省 ~/.monitor-agent
-        "transport": "grpc",               // 仅 grpc；websocket 预留
+        "path": "~/.monitor-agent",        // default ~/.monitor-agent
+        "transport": "grpc",               // grpc only; websocket reserved
         "heartbeatTimeoutSeconds": 30,
-        "connect": "auto",                 // auto | direct | tunnel；auto 优先 SSH 反向隧道
-        "binaryPath": null                 // 可选：覆盖该服务器的 Agent 二进制
+        "connect": "auto",                 // auto | direct | tunnel; auto prefers an SSH reverse tunnel
+        "binaryPath": null                 // optional: override the Agent binary for this server
       },
       "metrics": [
         { "type": "cpu",  "interval": 5,  "displayMode": "line" },
@@ -232,50 +255,51 @@ GPU 指标可以配置一个或多个**跟踪组**（`trackGroups`），格式�
     "historyPoints": 300,
     "hubListenPort": 17301,
     "agentBinaryPath": null,
-    "theme": "dark"
+    "theme": "dark",
+    "language": "zh"
   }
 }
 ```
 
-#### 指标字段
+#### Metric fields
 
-| 字段 | 说明 | 缺省 |
+| Field | Description | Default |
 |---|---|---|
-| `type` | `cpu` / `mem` / `disk` / `gpu` | 必填 |
-| `enabled` | 是否采集（不影响 displayMode/悬浮球） | `true` |
-| `displayMode` | `line` / `ring` / `bar` / `hidden` | cpu/gpu/mem = `line`，disk = `ring` |
-| `measure` | GPU：`utilization` / `memory` / `temperature`；磁盘：`usage` / `free` | GPU `utilization`，磁盘 `usage` |
-| `trackGroups` | GPU 跟踪组，如 `"[0,1,2,3], [4,5,6,7]"`；组内全部空闲后提醒 | 空 = 不跟踪 |
-| `interval` | 秒；服务器指标 `< 10` 必须启用 Agent | cpu/gpu 2、mem 5、disk 60 |
-| `paths` | 磁盘采集目标（列表） | 磁盘必填 |
-| `path` | 旧配置单值路径，加载时包装为列表并 warning | - |
-| `gpuIndices` | GPU **显示过滤器**（不影响全量采集） | 空 = 显示全部 |
-| `gpuIndex` | 旧配置单值索引，包装并 warning | - |
-| `vendor` | `nvidia` / `amd` / `auto` / `none` | 远端 `nvidia`，本地 `auto` |
-| `command` | 自定义命令；Parser 不认识时状态为 `Unsupported` | - |
-| `name` | 自定义显示名 | - |
-| `warn` / `critical` | 百分比阈值（作用于主百分比值），触发 Toast + 托盘气泡 + 卡片变色 | - |
+| `type` | `cpu` / `mem` / `disk` / `gpu` | required |
+| `enabled` | collect or not (does not affect displayMode/ball) | `true` |
+| `displayMode` | `line` / `ring` / `bar` / `hidden` | cpu/gpu/mem = `line`, disk = `ring` |
+| `measure` | GPU: `utilization` / `memory` / `temperature`; disk: `usage` / `free` | GPU `utilization`, disk `usage` |
+| `trackGroups` | GPU track groups such as `"[0,1,2,3], [4,5,6,7]"`; alert when the whole group is idle | empty = no tracking |
+| `interval` | seconds; server metrics `< 10` require the Agent | cpu/gpu 2, mem 5, disk 60 |
+| `paths` | disk collection targets (list) | required for disk |
+| `path` | legacy single path; wrapped into a list with a warning | - |
+| `gpuIndices` | GPU **display filter** (does not affect full collection) | empty = display all |
+| `gpuIndex` | legacy single index; wrapped with a warning | - |
+| `vendor` | `nvidia` / `amd` / `auto` / `none` | remote `nvidia`, local `auto` |
+| `command` | custom command; unrecognized output becomes `Unsupported` | - |
+| `name` | custom display name | - |
+| `warn` / `critical` | percentage thresholds on the primary percentage; in-app Toast + card color | - |
 
-#### 校验与自动修复
+#### Validation and automatic repair
 
-`ConfigValidator.ValidateAndExpand` 会：
+`ConfigValidator.ValidateAndExpand`:
 
-- 解析 `~/.ssh/config` 别名（`HostName`/`User`/`Port`/`IdentityFile`）；
-- 未知类型 / 缺少 host / 重复 server id / 空磁盘 paths → **Error**（该服务器/指标被跳过，配置编辑页拒绝保存）；
-- 单值 `path`/`gpuIndex`、非法 displayMode、warn >= critical、interval 过小等 → **Warning** 并自动修复；
-- `interval < 10s` 强制启用 Agent → 自动修复 + **Warning**；
-- `agent.path` 的语法在加载时校验，可写/noexec 在部署时由 SSH 实测判定。
+- resolves `~/.ssh/config` aliases (`HostName`/`User`/`Port`/`IdentityFile`);
+- unknown type / missing host / duplicate server id / empty disk paths → **Error** (that server/metric is skipped; the configuration editor refuses to save);
+- single-value `path`/`gpuIndex`, invalid displayMode, `warn >= critical`, too-small interval, etc. → **Warning** plus automatic repair;
+- `interval < 10s` forces `agent.enabled: true` → automatic repair + **Warning**;
+- validates `agent.path` syntax at load time; writability/noexec is determined by SSH during deployment.
 
-#### 认证
+#### Authentication
 
-`auth.mode`：
+`auth.mode`:
 
-- `key`：读取 `keyPath`（或 SSH config 的 `IdentityFile` / `~/.ssh/id_ed25519|id_rsa`），支持加密私钥（启动时询问 passphrase，仅内存）；
-- `prompt`：启动时用 PasswordBox 询问一次，仅内存持有；
-- `dpapi`：从 `%LOCALAPPDATA%\LMonitor\credentials\<serverId>.bin` 读取 DPAPI(CurrentUser) 加密的密码；
-  可用 `Monitor.exe --set-password <serverId>` 生成。
+- `key`: read `keyPath` (or SSH config `IdentityFile` / `~/.ssh/id_ed25519|id_rsa`); encrypted keys prompt for a passphrase at startup and keep it in memory only;
+- `prompt`: ask once at startup with a PasswordBox; memory only;
+- `dpapi`: read a DPAPI (CurrentUser) encrypted password from `%LOCALAPPDATA%\LMonitor\credentials\<serverId>.bin`;
+  generate it with `Monitor.exe --set-password <serverId>`.
 
-**配置文件里禁止出现明文密码**（程序没有 `password` 字段）。
+**Plain-text passwords are forbidden in configuration files** (there is no `password` field).
 
 ### 4.2 `floating-ball.json`
 
@@ -292,154 +316,168 @@ GPU 指标可以配置一个或多个**跟踪组**（`trackGroups`），格式�
 }
 ```
 
-矩形悬浮球宽度由 `position.width` 决定，高度自动为 `width / 4`（约 4:1）。条目宽度固定，
-条目内子项按数量平分宽度。
+The rectangular ball width comes from `position.width`; height is `width / 4` (about 4:1). Entry width is fixed;
+sub-items share it evenly.
 
-- `kind: metric`：**类型单选**（`type`）+ **服务器多选**（`serverIds`）；
-- `kind: server`：**服务器单选**（`serverId`）+ **类型多选**（`types`，空 = 全部启用指标）；
-- `gpuMeasure`：`utilization` / `memory` / `temperature`；`diskMeasure`：`usage` / `free`；
-- `gpuSelectors` / `diskSelectors`：GPU 索引或磁盘路径过滤（空 = 全部）；
-- **子项 = 分组**：同一服务器的多张 GPU 合并为**一张多线折线图**（不同颜色，不再一排独立小图）；
-  多个磁盘合并为**一张多柱柱状图**；CPU/内存各一个子项；
-- 单实例沿用主窗口 `displayMode`：`line` 折线、`bar` 柱状、`ring`/`hidden` 圆环（hidden 仅隐藏主窗口）；
-- **子项（分组）超过 4 个时强制 GPU 折线、磁盘柱状**，避免多服务器条目挤在一起看不清；
-- 悬浮球折线只保留最近 **50** 个点，短历史会拉伸 x 轴占满整张图；
-- 条目左上角显示 kind（`指标 · GPU利用率` / `服务器 · 3090`），子项底部**只显示顶部没有的信息**：
-  - `kind=metric`（顶部是指标）：底部显示服务器 + 摘要，如 `3090 | 空闲 3 / 8`、
-    `clab | 48 逻辑核`、`3090 | 共剩余 900.5 GiB`、`local | 剩余 98.2 GiB`；
-  - `kind=server`（顶部是服务器）：底部显示指标 + 摘要，如 `GPU利用率 | 空闲 3 / 8`、
-    `磁盘剩余空间 | 共剩余 900.5 GiB`、`CPU | 48 逻辑核`、`内存 | 剩余 98.2 GiB`；
-  - 分组较多的拥挤条目改为两行：服务器/指标身份 + 摘要。
-- items 为空 = 每个服务器一个默认条目（该服务器全部启用指标）。
-- 旧版 `{ kind, serverId, type, selector }` 会自动迁移：`serverId` → `serverIds`，
-  GPU 索引/磁盘路径 → `gpuSelectors`/`diskSelectors`。
-- 引用失效 → 灰色占位“配置已失效”（原因在 Tooltip），右键菜单“清理失效项”可移除。
-- 数据未到达 → “等待数据”。
-- 拖动位置会自动写回 `floating-ball.json`；右键菜单/托盘可锁定位置、切换鼠标穿透、隐藏。
-- 悬浮球/托盘右键菜单也套用主题菜单样式；浅色主题下文字为深色，避免浅底浅字。
+- `kind: metric`: **one type** (`type`) + **multiple servers** (`serverIds`);
+- `kind: server`: **one server** (`serverId`) + **multiple types** (`types`; empty = all enabled metrics);
+- `gpuMeasure`: `utilization` / `memory` / `temperature`; `diskMeasure`: `usage` / `free`;
+- `gpuSelectors` / `diskSelectors`: filter GPU indices or disk paths (empty = all);
+- **A sub-item is a group**: multiple GPUs on one server merge into **one multi-line chart** (distinct colors instead of a row of tiny charts);
+  multiple disks merge into **one multi-bar chart**; CPU and memory each get one sub-item;
+- A single instance follows the main window `displayMode`: `line`, `bar`, or `ring`/`hidden` (hidden only affects the main window);
+- **More than 4 sub-items (groups) force GPU line charts and disk bar charts** so multi-server entries remain readable;
+- Ball line charts keep the latest **50** points; short histories stretch the x-axis across the chart;
+- The top-left of an entry shows the kind (`Metric · GPU utilization` / `Server · 3090`). Sub-item captions show only information
+  not already in the header:
+  - `kind=metric` (header is the metric): show server + summary, e.g. `3090 | Idle 3 / 8`,
+    `clab | 48 logical cores`, `3090 | 900.5 GiB free`, `local | 98.2 GiB free`;
+  - `kind=server` (header is the server): show metric + summary, e.g. `GPU utilization | Idle 3 / 8`,
+    `Disk free | 900.5 GiB free`, `CPU | 48 logical cores`, `Memory | 98.2 GiB free`;
+  - crowded entries switch to two lines: identity + summary.
+- Empty `items` = one default entry per server (`all enabled metrics`).
+- Legacy `{ kind, serverId, type, selector }` entries migrate automatically: `serverId` → `serverIds`,
+  GPU index/disk path → `gpuSelectors`/`diskSelectors`.
+- Invalid references show a grey "Configuration is no longer valid" placeholder (reason in the tooltip); the context-menu
+  "Remove invalid entries" action deletes them.
+- Missing data shows "Waiting for data".
+- Dragging the ball writes its position back to `floating-ball.json`; the context menu/tray can lock position, toggle
+  click-through, or hide it.
+- Ball and tray context menus follow the active theme, including readable foreground colors in the light theme.
 
 ---
 
-## 5. 采集通道
+## 5. Collection channels
 
 ### 5.1 Scheduler
 
-- 每个实例独立计时；每 250ms tick 一次，按 server 聚合到期实例。
-- SSH 通道：每台主机每轮只执行**一条**合并脚本（`SshBatch`），用唯一分隔符切分并记录每个 section 的退出码。
-- Agent 通道：interval < 10s 的实例只从 Hub 最新帧读取并发布，绝不发 SSH。
-- SSH 失败退避 2s → 10s → 30s → 60s 封顶；主机状态显示“上次成功采集于 N 秒前”。
-- 失败期间若 Agent 有缓存，会显示 Agent 缓存并标注“SSH 失败”，避免 UI 空白。
-- 热重载：`FileSystemWatcher`（400ms 去抖）→ 重新校验 → `ApplyInstances` 按实例键增量对齐
-  （新增启动、删除停止、修改 interval 重置计时；displayMode 只调容量）。
+- Each instance has its own timer; a 250 ms tick groups due instances by server.
+- SSH channel: one **single combined** script per host per round (`SshBatch`), split by unique separators with each section's exit code recorded.
+- Agent channel: instances with interval < 10s read only the latest Hub frame and never send SSH.
+- SSH failure backoff: 2s → 10s → 30s → 60s (cap); host status shows "last successful collection N seconds ago".
+- If Agent cache exists during an SSH failure, the cached Agent values are shown and marked "SSH failed", avoiding a blank UI.
+- Hot reload: `FileSystemWatcher` (400 ms debounce) → revalidate → `ApplyInstances` aligns incrementally by instance key
+  (start added, stop removed, reset timer on interval change; displayMode only resizes buffers).
 
-### 5.2 SSH 批量采集
+### 5.2 SSH batch collection
 
-- 使用 SSH.NET（`Renci.SshNet`），不依赖系统 `ssh.exe`；每台主机复用同一个 SshClient。
-- 批量脚本模板：
+- Uses SSH.NET (`Renci.SshNet`), not the system `ssh.exe`; reuses one SshClient per host.
+- Batch script template:
 
 ```sh
 export LC_ALL=C
 printf '\n__SEP_<token>__\n'
-( <命令> ) 2>&1
+( <command> ) 2>&1
 __mon_rc_0=$?
 printf '\n__RC_<token>__=%s\n' "$__mon_rc_0"
 ```
 
-- 命令：
-  - CPU：远端两次 `grep '^cpu ' /proc/stat`（间隔 0.25s），Parser 求差；
-  - 内存：`free -m`；
-  - 磁盘：`df -B1M <paths...>`；
-  - GPU：`nvidia-smi --query-gpu=index,name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw --format=csv,noheader,nounits`
-    或 `rocm-smi --json`（`vendor: auto` 时 nvidia 失败回退 rocm）。
-- 数值解析一律 `CultureInfo.InvariantCulture`。
-- 命令退出码非 0 → `Error`（附 stderr 摘要）；
-  Parser 不认识输出格式 → `Unsupported`（UI 黄色，CLI `SKIPPED` 语义），不误报 Error、不崩溃。
-- `useControlMaster` 在 SSH.NET 中不支持：配置项保留但会被忽略并记日志（连接复用已降低握手频率）。
+- Commands:
+  - CPU: two remote `grep '^cpu ' /proc/stat` samples (250 ms apart); the parser computes the delta;
+  - memory: `free -m`;
+  - disk: `df -B1M <paths...>`;
+  - GPU: `nvidia-smi --query-gpu=index,name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw --format=csv,noheader,nounits`
+    or `rocm-smi --json` (with `vendor: auto`, nvidia failure falls back to rocm).
+- Numeric parsing always uses `CultureInfo.InvariantCulture`.
+- Non-zero exit → `Error` (with a stderr summary).
+- GPU `nvidia-smi`/NVML failures are classified as `DriverMismatch` (driver/library version mismatch), `DeviceUnavailable`,
+  `CommandFailed`, `ParseError`, or `NoOutput`; the UI shows red **Error** with the specific type and does not fall back to demo data.
+  The Agent/SSH path propagates the same error to every GPU instance on that server so the others do not remain in Waiting.
+- Unrecognized output for a custom command → `Unsupported` (yellow UI; CLI `SKIPPED` semantics). Standard GPU collection
+  failures use the Error classifications above and are never mislabeled Unsupported.
+- `useControlMaster` is unsupported by SSH.NET: the option is retained but ignored with a log entry (connection reuse already
+  reduces handshakes).
 
 ### 5.3 LocalCollector
 
-- 首选 `LibreHardwareMonitorLib`（CPU/GPU 传感器）；
-- 无管理员权限或 LHM 不可用时降级到 `PerformanceCounter` + `DriveInfo` + `GlobalMemoryStatusEx`，
-  UI 显示“受限模式”；GPU 进一步降级为调用本机 `nvidia-smi`（若存在）。
-- 本地 GPU 的 `gpuIndices` 同样是显示过滤器：采集全部，UI 只渲染指定索引。
+- Prefers `LibreHardwareMonitorLib` (CPU/GPU sensors).
+- Without administrator rights or when LHM is unavailable, falls back to `PerformanceCounter` + `DriveInfo` + `GlobalMemoryStatusEx`;
+  the UI shows "Restricted mode". GPU further falls back to local `nvidia-smi` if present.
+- Local GPU `gpuIndices` is also a display filter: collect all, render only selected indices.
 
-### 5.4 Agent（M6）
+### 5.4 Agent (M6)
 
-- **协议**：`src/Protos/monitor.proto`，gRPC 双向流：
-  Agent → Hub 发送 `Hello` / `MetricFrame` / `Heartbeat`；Hub 只回 `HelloAck`，**没有入站命令通道**。
-- **安全**：Hub 自签名 TLS 证书（10 年，持久化 `hub\hub.pfx`），Agent 用部署时
-  传入的 SHA256 指纹做固定校验；部署 token 每次部署轮换，Hub 校验 token↔serverId。
-- **部署流程**（SSH.NET + SFTP）：
-  1. `mkdir -p <path>/bin <path>/state`、可写检查；
-  2. `findmnt` 检查 `noexec` + 实际执行探针脚本（双保险）→ 失败则 `DeployFailed: noexec`；
-  3. 停旧进程（pid 文件 + pkill）→ 上传新二进制（先 `.new` 再 `mv`，避免 text file busy）→ chmod 700；
-  4. 写入 `state/agent.json`（serverId/hubUrl/token/证书指纹/心跳超时/指标与间隔）；
-  5. `nohup ./bin/monitor-agent --config state/agent.json >> state/agent.log 2>&1 &`，pid 写 `state/agent.pid`；
-  6. 等待 Hub 收到连接（默认 20s），失败读取 `state/agent.log` 尾部并报 `DeployFailed`。
-- **连接方式**：
-  - `auto`（默认）：建立 SSH 反向隧道，Agent 连 `https://127.0.0.1:<隧道端口>`，Hub 看到来自 127.0.0.1；
-  - `direct`：直连 `https://<本机 LAN IP>:17301`；
-  - `tunnel`：只走反向隧道。
-  `auto` 在隧道失败时尝试直连。
-- **心跳**：Agent 每 5s 发 Heartbeat/Frame；超过 `heartbeatTimeoutSeconds` 没有任何成功上报 →
-  Agent 自行退出（防止 Hub 消失后的孤儿进程，已实测）；Hub 侧心跳超时 → UI 显示 `Stopped`。
-- **降级**：Agent 通道断开时，`interval >= 10s` 的指标继续走 SSH；`interval < 10s` 的指标保持
-  `Blocked`（“需 Agent”），不会偷偷高频 SSH。
-- **卸载**：UI 配置编辑页“卸载 Agent”或 `--agent-uninstall <server>`，停止进程并删除
-  `bin/`、`state/` 整个部署目录。
-- **非 root**：Agent 以普通用户运行，只读 `/proc`、`free`、`df`、`nvidia-smi`/`rocm-smi`。
+- **Protocol**: `src/Protos/monitor.proto`, gRPC bidirectional stream:
+  Agent → Hub sends `Hello` / `MetricFrame` / `Heartbeat`; Hub replies only `HelloAck`; **there is no inbound command channel**.
+- **Security**: Hub self-signed TLS certificate (10 years, persisted as `hub\hub.pfx`); the Agent pins the SHA256 fingerprint passed
+  at deployment. The deployment token rotates on every deployment; the Hub validates token ↔ serverId.
+- **Deployment** (SSH.NET + SFTP):
+  1. `mkdir -p <path>/bin <path>/state`, writability check;
+  2. `findmnt` noexec check + an actual probe-script execution (double protection) → `DeployFailed: noexec` on failure;
+  3. stop the old process (pid file + pkill) → upload the new binary (`.new` then `mv` to avoid text file busy) → chmod 700;
+  4. write `state/agent.json` (serverId/hubUrl/token/certificate fingerprint/heartbeat timeout/metrics and intervals);
+  5. `nohup ./bin/monitor-agent --config state/agent.json >> state/agent.log 2>&1 &`; write the pid to `state/agent.pid`;
+  6. wait for the Hub connection (20s default); on failure read the tail of `state/agent.log` and report `DeployFailed`.
+- **Connection modes**:
+  - `auto` (default): establish an SSH reverse tunnel; the Agent connects to `https://127.0.0.1:<tunnel-port>` and the Hub sees 127.0.0.1;
+  - `direct`: connect directly to `https://<local LAN IP>:17301`;
+  - `tunnel`: reverse tunnel only.
+  `auto` tries direct after a tunnel failure.
+- **Heartbeat**: the Agent sends Heartbeat/Frame every 5s; if no successful report occurs for `heartbeatTimeoutSeconds`,
+  the Agent exits (prevents orphan processes after the Hub disappears; verified). A Hub-side heartbeat timeout shows `Stopped` in the UI.
+- **Degradation**: when the Agent channel disconnects, metrics with `interval >= 10s` continue over SSH; metrics with
+  `interval < 10s` stay `Blocked` ("Agent required") and never silently use high-frequency SSH.
+- **Uninstall**: the configuration editor's "Uninstall Agent" or `--agent-uninstall <server>` stops the process and removes
+  the whole `bin/` and `state/` deployment directory.
+- **Non-root**: the Agent runs as a normal user and only reads `/proc`, `free`, `df`, `nvidia-smi`/`rocm-smi`.
 
 ---
 
-## 6. 界面
+## 6. UI
 
-### 主窗口
+### Main window
 
-- 按服务器分组展示；卡片顺序固定 **GPU → 磁盘 → CPU → 内存**；
-- 同一服务器的多张 GPU / 多个磁盘在 `line` 模式下合并为一张**分组折线图**（不同颜色区分，
-  线末端同色标注 `GPU 0/1/…`，自动纵向防重叠；旁边显示 `GPU [0,1,2,3] | 空闲 3 / 4`）；
-- `bar` 模式同样合并为一张**分组柱状图**（每卡/每盘一列、按序列颜色区分）；
-- GPU 卡片下拉切换 **GPU 利用率 / 显存利用率 / GPU 温度**；磁盘卡片切换 **占用率 / 剩余空间**；
-- CPU 卡片显示逻辑核数（`nproc`）；`ring` 模式逐实例画圆环，`hidden` 不渲染；
-- 卡片显示来源标签（LOCAL/SSH/AGENT/DEMO）、状态、数值、详情、更新时间；
-- 阈值颜色：绿 / 黄（warn）/ 红（critical）；Error 红、Unsupported 黄、Blocked 紫、Waiting 灰；
-- 服务器标题栏显示 `user@host:port`、Agent 状态（含 DeployFailed 原因）、SSH 上次成功时间，
-  悬停 Tooltip 展示 Agent 连接目标/二进制路径/远端路径/心跳/最后错误；
-- 底部日志面板：分级着色、只看警告/错误、折叠；日志同时写入 `logs\monitor-*.log`；
-- Demo 横幅、暂停/继续、配置编辑、悬浮球开关、**深色/浅色主题切换**、退出；主题写入 `app.theme`。
+- Grouped by server; card order is fixed: **GPU → Disk → CPU → Memory**;
+- On one server, multiple GPUs / disks in `line` mode merge into a **grouped line chart** (distinct colors; same-color
+  labels `GPU 0/1/…` at line ends with automatic vertical overlap avoidance; header shows `GPU [0,1,2,3] | Idle 3 / 4`);
+- `bar` mode similarly merges into a **grouped bar chart** (one column per GPU/disk, distinct series colors);
+- GPU card dropdown switches **GPU utilization / VRAM usage / GPU temperature**; disk card switches **Usage / Free space**;
+- CPU cards show logical core count (`nproc`); `ring` mode draws one ring per instance; `hidden` is not rendered;
+- Cards show source badge (LOCAL/SSH/AGENT/DEMO), status, value, details, and update age;
+- Threshold colors: green / yellow (warn) / red (critical); Error red, Unsupported yellow, Blocked purple, Waiting grey;
+- Server header shows `user@host:port`, Agent state (including DeployFailed reason), and last SSH success; the tooltip shows
+  Agent endpoint/binary path/remote path/heartbeat/last error;
+- Bottom log panel: level colors, warnings/errors-only filter, collapse; logs are also written to `logs\monitor-*.log`;
+- Demo banner, pause/resume, configuration editor, floating-ball toggle, **Chinese / English switch**, **dark/light theme**, exit;
+  language is stored in `app.language`, theme in `app.theme`;
+- Switching language immediately updates the main window, cards, floating ball, tray menu, configuration editor, and Toast;
+  no restart is required.
 
-### 悬浮球
+### Floating ball
 
-独立无边框置顶 Window（`WindowStyle=None`、`AllowsTransparency=True`、`Topmost=True`、`ShowInTaskbar=False`）。
-矩形宽高比约 4:1；条目内子项按数量平分宽度；同一服务器的多 GPU 在一张图内用多条彩色折线合并展示，
-多个磁盘合并为多柱柱状图。超过 4 个分组时强制 GPU 折线、磁盘柱状。
-`DragMove` 拖动、80–100ms 淡入淡出、悬停暂停、单击切下一项、位置持久化；主题切换即时生效。
-右键菜单：锁定位置 / 下一项 / 鼠标穿透 / 清理失效项 / 隐藏。
-托盘菜单也可切换锁定与穿透（穿透开启后鼠标无法右键悬浮球）。
+A separate borderless topmost Window (`WindowStyle=None`, `AllowsTransparency=True`, `Topmost=True`, `ShowInTaskbar=False`).
+Aspect ratio about 4:1; sub-items share the entry width evenly; multiple GPUs on one server are drawn as multiple colored
+lines in one chart, and multiple disks as a multi-bar chart. More than 4 groups force GPU line and disk bar charts.
+Supports `DragMove`, 80–100 ms fades, pause-on-hover, click to advance, position persistence, and instant theme changes.
+Context menu: Lock position / Next item / Click-through / Remove invalid entries / Hide.
+The tray menu can also toggle lock and click-through (when click-through is on, the ball cannot receive right-clicks).
 
-### 配置编辑页（M5）
+### Configuration editor (M5)
 
-- 本地/服务器/悬浮球/SSH/应用/JSON 预览 六个页签；
-- 服务器增删改、指标增删改（type/enabled/displayMode/bar/interval/paths/gpuIndices/trackGroups/vendor/measure/command/warn/critical）；
-- 悬浮球条目编辑：kind 单选（metric/server）、serverIds/types 勾选、GPU/磁盘 measure 与 id/path 过滤、宽度；
-- 应用页可切换 dark/light 主题；
-- 保存前跑 `ConfigValidator`：Error 阻止保存；Warning（含 interval<10 自动启用 Agent、无效悬浮球引用）
-  弹窗确认；自动修复结果会持久化；
-- 保存后由 FileSystemWatcher 触发热重载，无需重启；
-- “测试连接”执行 `echo ok; uname; nproc; nvidia-smi -L; df; free` 并显示完整输出；
-- “部署 / 升级 Agent”“卸载 Agent”按钮。
+- Six tabs: Local / Servers / Floating ball / SSH / App / JSON preview;
+- Add/delete/edit servers and metrics (type/enabled/displayMode/bar/interval/paths/gpuIndices/trackGroups/vendor/measure/command/warn/critical);
+- Edit ball entries: kind (metric/server), serverIds/types checkboxes, GPU/disk measure and id/path filters, width;
+- The App tab switches dark/light theme and Chinese/English UI language;
+- Runs `ConfigValidator` before saving: Errors block saving; Warnings (including automatic Agent enablement for interval<10
+  and invalid ball references) require confirmation; automatic fixes are persisted;
+- Saving triggers FileSystemWatcher hot reload; no restart required;
+- "Test connection" runs `echo ok; uname; nproc; nvidia-smi -L; df; free` and displays the full output;
+- "Deploy / upgrade Agent" and "Uninstall Agent" buttons.
 
-### 托盘 / 单实例 / 开机自启
+### Tray / single instance / startup
 
-- H.NotifyIcon 托盘：单击显示主窗口；菜单含显示主窗口、悬浮球（含锁定/穿透）、暂停监控、配置编辑、
-  开机自启（HKCU Run）、退出；告警时 Windows Toast（H.NotifyIcon）+ 自定义右下角 Toast + 卡片变色。
-- 单实例 Mutex + 命名事件：第二次启动激活已有窗口（已实测第二次进程退出码 0）。
-- 开机自启写 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`，值为 `"<exe>" --ui`。
+- H.NotifyIcon tray: left-click shows the main window; the menu contains Show main window, Floating ball (with lock/click-through),
+  Pause monitoring, Configuration, Start with Windows (HKCU Run), Exit. Alerts use a **single in-app Toast**
+  (green success / yellow warning / red critical); the native tray notification is not called concurrently, avoiding duplicate popups.
+  The Toast is fixed at the bottom-right and has a close button.
+- Single-instance Mutex + named event: a second launch activates the existing window (verified exit code 0 for the second process).
+- Start with Windows writes `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` with value `"<exe>" --ui`.
 
-### Demo 模式
+### Demo mode
 
-- `app.demoMode: true` 或 CLI `--ui --demo`：**暂停真实采集/Agent 部署**，全部指标用生成数据驱动，
-  横幅提示“演示模式”；`app.autoDemoFallback` 在 15 秒无真实数据时逐实例回退为演示值（真实数据到达后停止）。
+- `app.demoMode: true` or CLI `--ui --demo`: **pauses real collection/Agent deployment** and drives every metric with generated
+  values; a banner indicates demo mode. `app.autoDemoFallback` falls back per-instance to demo values after 15 seconds without
+  real data (and stops once real data arrives). A GPU Error snapshot is never replaced by demo data.
 
 ---
 
@@ -456,15 +494,16 @@ Monitor.exe --set-password <serverId>
 Monitor.exe --config <path> --verbose
 ```
 
-- `--metrics` 接受 `cpu`、`mem`、`gpu:0`、`disk:/data` 或完整实例键 `serverId|type|selector`；
-  未配置的 selector 会用同类型实例模板临时采集（如 `gpu:5`）。
-- `--once` 输出 JSON：`key/serverId/type/selector/status/value/unit/used/total/detail/source/error/timestamp`；
-  `status` 为 `ok | error | unsupported | blocked | waiting`。
-- 退出码：`0` 至少一个 ok；`2` 全部非 ok；`1` 配置/参数错误。
-- `--once` 对 interval<10s 的指标也允许**一次** SSH（单次检测不是高频轮询；持续跟踪仍强制 Agent）。
-- `--demo` 不连接任何服务器，输出生成数据。
+- `--metrics` accepts `cpu`, `mem`, `gpu:0`, `disk:/data`, or a full instance key `serverId|type|selector`; unconfigured
+  selectors are collected on the fly using a same-type instance template (e.g. `gpu:5`).
+- `--once` outputs JSON: `key/serverId/type/selector/status/value/unit/used/total/detail/source/error/timestamp`;
+  `status` is `ok | error | unsupported | blocked | waiting`.
+- Exit codes: `0` at least one ok; `2` all non-ok; `1` configuration/argument error.
+- `--once` permits **one** SSH attempt for interval<10s metrics (a single check is not high-frequency polling; continuous
+  tracking still requires the Agent).
+- `--demo` connects to no servers and outputs generated data.
 
-示例（实测）：
+Example (measured):
 
 ```json
 {
@@ -481,7 +520,7 @@ Monitor.exe --config <path> --verbose
       "unit": "%",
       "used": 40974155776,
       "total": 82086723584,
-      "detail": "剩余 38.3 GiB / 共 76.4 GiB",
+      "detail": "Free 38.3 GiB / 76.4 GiB total",
       "source": "ssh",
       "error": null,
       "timestamp": "2026-11-30T04:22:06.9953175+08:00"
@@ -492,91 +531,96 @@ Monitor.exe --config <path> --verbose
 
 ---
 
-## 8. 测试
+## 8. Tests
 
 ```powershell
 dotnet test tests\Monitor.Tests\Monitor.Tests.csproj
 ```
 
-66 个单元测试覆盖：
+70 unit tests cover:
 
-- 配置：interval<10 强制 Agent（含完全缺省 agent 块）、单值 path/gpuIndex 兼容、服务器禁用级联、
-  指标禁用不展开、默认 displayMode、阈值交换、GPU 种子/显示过滤、重复 server id、保留字 local、
-  `displayMode: bar` 与 GPU/磁盘 `measure` 解析、`trackGroups` 解析与非法值告警；
-- Parser：两次 /proc/stat、top 文本、`free -m`、`/proc/meminfo`、`df -B1M` 路径匹配、
-  nvidia-smi CSV、rocm-smi JSON、未知输出 → `Unsupported`、非零退出 → `Error`、批量分隔符切分；
-- 调度：高频无 Agent → `Blocked` 且零 SSH、Agent 活跃 → 只用 Agent、低频单次批量、SSH 退避不立即重试、
-  displayMode 热切换不清历史、实例增删热重载、本地采集不走 SSH；
-- 历史/悬浮球：环形容量、Resize 保留数据、hidden 仍积累历史、hidden 可被悬浮球引用、失效引用占位；
-  新版 kind=metric/server 多选解析、旧条目迁移、同服务器多 GPU 合并为一张多线图/多磁盘合并多柱图、
-  分组 >4 强制折线/柱状、顶部 kind 与底部信息的互补前缀、摘要文字；
-- GPU 跟踪：利用率+显存空闲判定（4 MiB gdm 容忍、20 MiB 阈值）、trackGroups 各种格式解析、
-  5/15 分钟提醒与单卡恢复重置、Demo 不提醒；
-- 热重载：`ConfigStore` 的 FileSystemWatcher 双文件事件与原子写入。
+- Configuration: interval<10 forcing the Agent (including a missing agent block), legacy single path/gpuIndex compatibility,
+  server-disable cascade, disabled metrics not expanded, default displayMode, threshold swapping, GPU seed/display filtering,
+  duplicate server id, reserved `local`, `displayMode: bar` and GPU/disk `measure` parsing, `trackGroups` parsing and invalid-value warnings;
+- Parsers: two `/proc/stat` samples, top text, `free -m`, `/proc/meminfo`, `df -B1M` path matching, nvidia-smi CSV, rocm-smi JSON,
+  unknown output → `Unsupported`, non-zero exit → `Error`, batch separator splitting;
+- Scheduling: high-frequency without Agent → `Blocked` with zero SSH; active Agent → Agent only; low-frequency single batch;
+  SSH backoff without immediate retry; displayMode hot switch preserves history; instance add/remove hot reload; local collection never uses SSH;
+- History/ball: ring capacity, Resize preserving data, hidden still accumulates history, hidden can be ball-referenced, invalid-reference
+  placeholder; new kind=metric/server multi-select parsing, legacy migration, same-server GPU merge into one multi-line chart /
+  disk merge into one multi-bar chart, >4 groups forcing line/bar, complementary header/caption prefixes, summary text;
+- GPU tracking: utilization+VRAM idle detection (4 MiB gdm tolerance, 20 MiB threshold), various trackGroups formats,
+  5/15-minute alerts and reset on GPU recovery, demo never alerts;
+- GPU error classification: NVML driver/library mismatch, device unavailable, command failure, parse failure, empty output;
+- Localization: English UI, formatted status text, switching back to Chinese, and `app.language` JSON round-trip;
+- Hot reload: `ConfigStore` FileSystemWatcher dual-file events and atomic writes.
 
-真实服务器实测见 [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md)。
+Real-server evidence is in [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md).
 
-界面截图（`artifacts/screenshots/`）：`main-dark.png`（主窗口深色，GPU 分组折线）、
-`main-bar2.png`（GPU 分组柱状）、`main-light3.png`（浅色主题）、`ball-gpu-merged.png`（8 GPU 合并为一张多线图）、
-`ball-clab-groups.png`（服务器条目 CPU/内存/磁盘分组）、`ball-disk-merged.png`（多磁盘合并柱状）、
-`config-ball.png`（悬浮球条目编辑）。
+UI screenshots (`artifacts/screenshots/`): `main-dark.png` (dark main window with grouped GPU lines),
+`main-bar2.png` (grouped GPU bars), `main-light3.png` (light theme), `ball-gpu-merged.png` (8 GPUs in one multi-line chart),
+`ball-clab-groups.png` (server entry with CPU/memory/disk groups), `ball-disk-merged.png` (merged disk bars),
+`config-ball.png` (ball entry editor).
 
 ---
 
-## 9. 验收标准对照
+## 9. Acceptance criteria
 
-| # | 标准 | 结论 | 证据 |
+| # | Criterion | Result | Evidence |
 |---|---|---|---|
-| 1 | `--once --host <测试机> --metrics cpu,gpu:0,disk:/data` 输出正确 JSON，GPU 索引只影响输出条目 | 通过 | clab/3090 实测；`gpu:5` 输出仅 1 条 |
-| 2 | 高频 GPU(2s)+低频磁盘(60s) 时 SSH 频率不超过磁盘节奏，GPU 走 Agent | 通过 | Agent 日志帧 2s、SSH 批量日志间隔 60s |
-| 3 | ring → line 后立即显示完整历史曲线、无空白 | 通过 | `artifacts/switch-before/after.png`，日志“缓冲未清空” |
-| 4 | interval<10s 且 Agent 未启用时强制启用或 Blocked，绝不高频 SSH | 通过 | 校验单测 + noexec UI（Blocked + SSH 仅磁盘） |
-| 5 | 悬浮球引用 hidden 指标：悬浮球显示、主窗口不显示 | 通过 | `artifacts/hidden-main.png` / `hidden-ball1.png` |
-| 6 | noexec 分区：UI 报 `DeployFailed: noexec`；低频 SSH 正常；高频 Blocked | 通过 | `artifacts/noexec.png`、CLI `--agent-deploy` |
-| 7 | 配置编辑页修改 interval 保存后热重载，无需重启 | 通过 | UI 自动化保存 interval 2→3；日志显示热重载 |
-| 8 | Parser 不认识格式：CLI `unsupported`、UI `Unsupported`，不崩溃不误报 | 通过 | CLI 输出 unsupported；`artifacts/switch-before.png` |
+| 1 | `--once --host <test-host> --metrics cpu,gpu:0,disk:/data` outputs correct JSON; GPU index affects only output entries | Pass | measured on clab/3090; `gpu:5` returns one entry |
+| 2 | High-frequency GPU (2s) + low-frequency disk (60s): SSH frequency does not exceed the disk cadence; GPU uses the Agent | Pass | Agent frames every 2s; SSH batch every 60s |
+| 3 | After ring → line, the full history curve appears immediately with no blank area | Pass | `artifacts/switch-before.png` / `switch-after.png`; log says "history buffers kept" |
+| 4 | interval<10s with Agent disabled is force-enabled or Blocked; never high-frequency SSH | Pass | validator unit tests + noexec UI (Blocked + disk-only SSH) |
+| 5 | Ball references a hidden metric: ball shows it, main window does not | Pass | `artifacts/hidden-main.png` / `hidden-ball1.png` |
+| 6 | noexec partition: UI reports `DeployFailed: noexec`; low-frequency SSH still works; high-frequency Blocked | Pass | `artifacts/noexec.png`, CLI `--agent-deploy` |
+| 7 | Editing interval in the configuration editor saves and hot-reloads without restart | Pass | UI automation changed interval 2→3; log shows hot reload |
+| 8 | Unrecognized parser output: CLI `unsupported`, UI `Unsupported`; no crash, no false Error | Pass | CLI output unsupported; `artifacts/switch-before.png` |
 
 ---
 
-## 10. 已知限制 / 现实约束
+## 10. Known limitations / practical constraints
 
-- **SSH.NET 不支持 ControlMaster**：`useControlMaster` 仅保留配置位，已记录 warning；通过复用同一 SshClient
-  降低握手频率。
-- **Agent 连接使用 SSH 反向隧道**：这是为了穿透家庭/办公 NAT 与只开放 22 端口的服务器；隧道是一条
-  长连接 SSH 会话（不是高频新建会话），不影响“SSH 会话频率不超过磁盘节奏”的验收。
-- **WebSocket 传输未实现**：`agent.transport` 仅 `grpc`，其它值会 warning 并回退 grpc。
-- **NativeAOT 需要 Linux 构建机**：Windows 上 `dotnet publish -p:PublishAot=true` 会报
-  “Cross-OS native compilation is not supported”；默认交付 trimmed 单文件。
-- **本地 GPU**：无管理员权限时 LHM 可能拿不到温度/功耗；已降级到 `nvidia-smi`（如存在）。
-  AMD 本地 GPU 的内存/负载来自 LHM（实测 AMD RX 580 可用）。
-- **DPAPI 凭据**：仅 Windows；`--set-password` 写用户级加密文件，不写配置。
-- **单文件体积**：`dist\Monitor.exe` ≈192.7 MiB（自包含 WPF + 内嵌 16.7 MiB Agent）。
-- **CLI `--agent-deploy` 与 UI 同时运行**：CLI 会启动自己的 Hub（端口占用时自动 +1），并抢占该服务器的
-  反向隧道；CLI 退出后 Agent 会因心跳超时退出。请优先使用 UI 配置编辑页的“部署/升级 Agent”按钮，
-  或在 UI 未运行时执行 CLI 部署。
-- **测试服务器资源**：3090/4090 为共享 GPU 服务器，本次只做了只读探测与用户目录内 Agent；
-  未修改他人目录、未使用 sudo、未安装系统包。clab 的 `/run/lock` 被临时用于 noexec 验证（探针脚本
-  已删除；`/run/lock/lmon-agent` 仅在部署失败流程中创建了空目录）。
+- **SSH.NET does not support ControlMaster**: `useControlMaster` is retained as a config slot and logs a warning; connection
+  reuse within a single SshClient reduces handshakes.
+- **Agent connections use an SSH reverse tunnel**: this penetrates home/office NAT and servers exposing only port 22. The tunnel
+  is one long-lived SSH session (not a high-frequency new session) and does not violate the "SSH session frequency no higher
+  than disk cadence" criterion.
+- **WebSocket transport is not implemented**: `agent.transport` is `grpc` only; other values warn and fall back to grpc.
+- **NativeAOT requires a Linux build machine**: on Windows, `dotnet publish -p:PublishAot=true` reports
+  "Cross-OS native compilation is not supported"; the default deliverable is the trimmed single file.
+- **Local GPU**: without administrator rights LHM may not expose temperature/power; it falls back to `nvidia-smi` if present.
+  AMD local GPU memory/load comes from LHM (verified with an AMD RX 580).
+- **DPAPI credentials**: Windows only; `--set-password` writes a user-scoped encrypted file, never the configuration.
+- **Single-file size**: `dist\Monitor.exe` ≈192.7 MiB (self-contained WPF + embedded 16.7 MiB Agent).
+- **CLI `--agent-deploy` while the UI is running**: the CLI starts its own Hub (port+1 if occupied) and takes over that server's
+  reverse tunnel; after the CLI exits the Agent exits on heartbeat timeout. Prefer the UI configuration editor's
+  "Deploy/upgrade Agent" button, or run the CLI deployment while the UI is not running.
+- **Test servers**: the 3090/4090 machines are shared GPU servers; only read-only probing and a user-directory Agent were used.
+  No other user directories were modified, no sudo was used, and no system packages were installed. On clab, `/run/lock` was
+  temporarily used for noexec verification (the probe script was deleted; `/run/lock/lmon-agent` only created an empty directory
+  during the failed-deployment path).
 
 ---
 
-## 11. 故障排查
+## 11. Troubleshooting
 
-| 现象 | 排查 |
+| Symptom | Check |
 |---|---|
-| Agent `DeployFailed: noexec` | `findmnt -no OPTIONS -T <path>` 查看挂载选项；换到可执行目录（如 `~/.monitor-agent`） |
-| `BinaryMissing` | 运行 `scripts\build-agent.ps1`；或 `app.agentBinaryPath` 指向 linux-x64 二进制 |
-| Agent 连不上（Stopped） | 检查 `~/.monitor-agent/state/agent.log`、Hub 端口 17301、SSH 隧道、证书指纹是否被重建 |
-| SSH 失败 | 检查 keyPath/passphrase、known_hosts 变更、防火墙；UI Tooltip 与日志有 stderr 摘要 |
-| 高频指标 Blocked | Agent 未就绪/部署失败；按设计**不会**回退 SSH；修复 Agent 或把 interval 调到 >=10s |
-| 悬浮球位置/穿透异常 | 托盘菜单“悬浮球鼠标穿透/锁定悬浮球位置”可复位；必要时删除 `floating-ball.json` 重新生成 |
-| Windows 性能计数器不可用 | 自动降级为 LHM/受限模式；日志会说明 |
+| Agent `DeployFailed: noexec` | `findmnt -no OPTIONS -T <path>`; choose an executable directory (e.g. `~/.monitor-agent`) |
+| `BinaryMissing` | Run `scripts\build-agent.ps1`, or point `app.agentBinaryPath` at a linux-x64 binary |
+| Agent cannot connect (`Stopped`) | Check `~/.monitor-agent/state/agent.log`, Hub port 17301, the SSH tunnel, and whether the certificate fingerprint was regenerated |
+| SSH failure | Check keyPath/passphrase, known_hosts changes, firewall; the UI tooltip and logs include a stderr summary |
+| High-frequency metrics Blocked | Agent not ready/deployment failed; by design there is **no SSH fallback**; fix the Agent or set interval >= 10s |
+| Ball position/click-through wrong | Use the tray menu "Floating-ball click-through / Lock floating-ball position" to reset; deleting `floating-ball.json` regenerates it |
+| Windows performance counters unavailable | Automatically falls back to LHM/restricted mode; the log explains why |
+| GPU shows `DriverMismatch` | The monitored host's kernel driver and user-space NVML library versions differ; reboot after updating the NVIDIA driver, or fix the container's driver mounts |
 
 ---
 
-## 12. 安全说明
+## 12. Security
 
-- 配置文件不含明文密码；`prompt` 只存内存，`dpapi` 用 Windows DPAPI(CurrentUser)。
-- SSH 主机密钥指纹首次连接写日志（便于核对），未实现严格 known_hosts 阻断。
-- Agent 只读采样、单向上报、无入站命令通道；Hub token 与 TLS 指纹双重校验。
-- 反向隧道只绑定服务器的 `127.0.0.1`，不暴露到公网。
+- Configuration files contain no plain-text passwords; `prompt` keeps values in memory only; `dpapi` uses Windows DPAPI (CurrentUser).
+- SSH host-key fingerprints are logged on first connection (for verification); strict known_hosts blocking is not implemented.
+- The Agent reads only, reports unidirectionally, and exposes no inbound command channel; the Hub validates both token and TLS fingerprint.
+- The reverse tunnel binds only to the server's `127.0.0.1` and is not exposed to the public internet.
