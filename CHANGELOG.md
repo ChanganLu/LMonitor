@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.1 — 2026-12-05
 
 - Added a Chinese / English UI language switch, persisted as `app.language`,
   with selectors in the main window and the configuration editor. Static

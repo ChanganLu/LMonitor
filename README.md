@@ -24,9 +24,9 @@ Acceptance evidence is in [`docs/ACCEPTANCE.md`](docs/ACCEPTANCE.md).
 
 Download from [GitHub Releases](https://github.com/ChanganLu/LMonitor/releases):
 
-- `LMonitor-<version>-win-x64.exe`: self-contained single file, about 192.7 MiB, no .NET installation required (recommended);
-- `LMonitor-<version>-win-x64-framework-dependent.zip`: about 14.3 MiB compressed (32.7 MiB exe when extracted); requires .NET 8 Desktop Runtime x64;
-- `LMonitor-<version>-win-x64-folder.zip`: about 87.3 MiB compressed (~199 MiB extracted), self-contained folder build for debugging or replacing DLLs;
+- `LMonitor-<version>-win-x64.exe`: self-contained single file, about 192.8 MiB, no .NET installation required (recommended);
+- `LMonitor-<version>-win-x64-framework-dependent.zip`: about 14.0 MiB compressed (32.8 MiB exe when extracted); requires .NET 8 Desktop Runtime x64;
+- `LMonitor-<version>-win-x64-folder.zip`: about 84.7 MiB compressed (198.7 MiB extracted), self-contained folder build for debugging or replacing DLLs;
 - `SHA256SUMS.txt`: download verification.
 
 See [`docs/RELEASE.md`](docs/RELEASE.md) for build composition, size rationale, and cross-platform plans.
@@ -59,7 +59,7 @@ agents\linux-x64\monitor-agent  # Agent extracted from the embedded resource (ma
 
 ```powershell
 .\scripts\build.ps1                 # build trimmed Agent + publish dist\Monitor.exe (self-contained single file)
-.\scripts\release.ps1 -Version 0.9.0 # produce three Windows x64 release assets + SHA256SUMS
+.\scripts\release.ps1 -Version 0.9.1 # produce three Windows x64 release assets + SHA256SUMS
 .\scripts\build-agent.ps1 -Mode trimmed
 dotnet build Monitor.sln
 dotnet test tests\Monitor.Tests\Monitor.Tests.csproj
@@ -74,7 +74,7 @@ dotnet test tests\Monitor.Tests\Monitor.Tests.csproj
 | `aot` | ~12 MiB | NativeAOT; **must run on a Linux build machine** (.NET 8 does not support cross-OS AOT) |
 
 `scripts\build.ps1` first builds the Agent into `artifacts\agent\linux-x64`, then publishes `dist\Monitor.exe`
-(about 192.7 MiB, including the 16.7 MiB Agent binary). The Agent is embedded through the conditional
+(about 192.8 MiB, including the 16.7 MiB Agent binary). The Agent is embedded through the conditional
 `EmbeddedResource` item in `Monitor.Cli.csproj`. `scripts\release.ps1` additionally produces a self-contained
 single file, a framework-dependent single file, and a self-contained folder build; see [`docs/RELEASE.md`](docs/RELEASE.md).
 
@@ -592,7 +592,7 @@ UI screenshots (`artifacts/screenshots/`): `main-dark.png` (dark main window wit
 - **Local GPU**: without administrator rights LHM may not expose temperature/power; it falls back to `nvidia-smi` if present.
   AMD local GPU memory/load comes from LHM (verified with an AMD RX 580).
 - **DPAPI credentials**: Windows only; `--set-password` writes a user-scoped encrypted file, never the configuration.
-- **Single-file size**: `dist\Monitor.exe` ≈192.7 MiB (self-contained WPF + embedded 16.7 MiB Agent).
+- **Single-file size**: `dist\Monitor.exe` ≈192.8 MiB (self-contained WPF + embedded 16.7 MiB Agent).
 - **CLI `--agent-deploy` while the UI is running**: the CLI starts its own Hub (port+1 if occupied) and takes over that server's
   reverse tunnel; after the CLI exits the Agent exits on heartbeat timeout. Prefer the UI configuration editor's
   "Deploy/upgrade Agent" button, or run the CLI deployment while the UI is not running.

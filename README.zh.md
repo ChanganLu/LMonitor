@@ -24,9 +24,9 @@ C# / .NET 8 + WPF 的 Windows 桌面监控程序：探测并持续跟踪 Linux �
 
 从 [GitHub Releases](https://github.com/ChanganLu/LMonitor/releases) 下载：
 
-- `LMonitor-<version>-win-x64.exe`：自包含单文件，约 192.7 MiB，无需安装 .NET（推荐）；
-- `LMonitor-<version>-win-x64-framework-dependent.zip`：约 14.3 MiB 压缩包（解压后 exe 32.7 MiB），需要 .NET 8 Desktop Runtime x64；
-- `LMonitor-<version>-win-x64-folder.zip`：约 87.3 MiB 压缩包（解压约 199 MiB），自包含文件夹版本，便于调试/替换 DLL；
+- `LMonitor-<version>-win-x64.exe`：自包含单文件，约 192.8 MiB，无需安装 .NET（推荐）；
+- `LMonitor-<version>-win-x64-framework-dependent.zip`：约 14.0 MiB 压缩包（解压后 exe 32.8 MiB），需要 .NET 8 Desktop Runtime x64；
+- `LMonitor-<version>-win-x64-folder.zip`：约 84.7 MiB 压缩包（解压约 198.7 MiB），自包含文件夹版本，便于调试/替换 DLL；
 - `SHA256SUMS.txt`：下载校验。
 
 构建产物构成、体积原因和跨平台规划见 [`docs/RELEASE.md`](docs/RELEASE.md)。
@@ -58,7 +58,7 @@ agents\linux-x64\monitor-agent  # 从内嵌资源解压的 Agent（可手工覆�
 
 ```powershell
 .\scripts\build.ps1                 # 构建 Agent（trim）+ 发布 dist\Monitor.exe（自包含单文件）
-.\scripts\release.ps1 -Version 0.9.0 # 生成三种 Windows x64 Release 资产 + SHA256SUMS
+.\scripts\release.ps1 -Version 0.9.1 # 生成三种 Windows x64 Release 资产 + SHA256SUMS
 .\scripts\build-agent.ps1 -Mode trimmed
 dotnet build Monitor.sln
 dotnet test tests\Monitor.Tests\Monitor.Tests.csproj
@@ -73,7 +73,7 @@ dotnet test tests\Monitor.Tests\Monitor.Tests.csproj
 | `aot` | ~12 MiB | NativeAOT，**必须在 Linux 构建机执行**（.NET 8 不支持 cross-OS AOT） |
 
 `scripts\build.ps1` 会先构建 Agent 到 `artifacts\agent\linux-x64`，再发布 `dist\Monitor.exe`
-（约 192.7 MiB，内含 16.7 MiB 的 Agent 二进制）。发布时通过 `Monitor.Cli.csproj` 的
+（约 192.8 MiB，内含 16.7 MiB 的 Agent 二进制）。发布时通过 `Monitor.Cli.csproj` 的
 `EmbeddedResource` 条件项把 Agent 嵌入单文件 exe。`scripts\release.ps1` 会额外生成
 自包含单文件、框架依赖单文件和自包含文件夹三种资产，详见 [`docs/RELEASE.md`](docs/RELEASE.md)。
 
@@ -581,7 +581,7 @@ dotnet test tests\Monitor.Tests\Monitor.Tests.csproj
 - **本地 GPU**：无管理员权限时 LHM 可能拿不到温度/功耗；已降级到 `nvidia-smi`（如存在）。
   AMD 本地 GPU 的内存/负载来自 LHM（实测 AMD RX 580 可用）。
 - **DPAPI 凭据**：仅 Windows；`--set-password` 写用户级加密文件，不写配置。
-- **单文件体积**：`dist\Monitor.exe` ≈192.7 MiB（自包含 WPF + 内嵌 16.7 MiB Agent）。
+- **单文件体积**：`dist\Monitor.exe` ≈192.8 MiB（自包含 WPF + 内嵌 16.7 MiB Agent）。
 - **CLI `--agent-deploy` 与 UI 同时运行**：CLI 会启动自己的 Hub（端口占用时自动 +1），并抢占该服务器的
   反向隧道；CLI 退出后 Agent 会因心跳超时退出。请优先使用 UI 配置编辑页的“部署/升级 Agent”按钮，
   或在 UI 未运行时执行 CLI 部署。
