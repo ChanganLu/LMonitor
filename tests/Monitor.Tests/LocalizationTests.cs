@@ -19,6 +19,13 @@ public class LocalizationTests
             Assert.Equal("Updated 12s ago", LanguageManager.F("更新于 {0} 前", "12s"));
             Assert.Equal("Errors 8: DriverMismatch: Failed to initialize NVML",
                 LanguageManager.F("错误 {0}: {1}", 8, "DriverMismatch: Failed to initialize NVML"));
+            Assert.Equal("36 logical cores", LanguageManager.TranslateDynamic("36 逻辑核"));
+            Assert.Equal("54.8 GiB free / 90.0 GiB total",
+                LanguageManager.TranslateDynamic("剩余 54.8 GiB / 共 90.0 GiB"));
+            Assert.Equal("Cannot resolve drive letter: C:\\",
+                LanguageManager.TranslateDynamic("无法解析盘符: C:\\"));
+            Assert.Equal("Disabled", LanguageManager.T("禁用"));
+            Assert.Equal("900.5 GiB total free", LanguageManager.F("共剩余 {0} GiB", "900.5"));
         }
         finally
         {

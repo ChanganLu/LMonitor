@@ -478,7 +478,7 @@ public sealed class GroupMetricCard : UserControl
             var firstError = _latest.FirstOrDefault(s => s?.Status == MetricStatus.Error && !string.IsNullOrWhiteSpace(s.Error))?.Error;
             parts.Add(string.IsNullOrWhiteSpace(firstError)
                 ? LanguageManager.F("错误 {0}", errors)
-                : LanguageManager.F("错误 {0}: {1}", errors, TruncateError(firstError)));
+                : LanguageManager.F("错误 {0}: {1}", errors, TruncateError(LanguageManager.TranslateDynamic(firstError!))));
         }
         if (blocked > 0) parts.Add(LanguageManager.F("阻塞 {0}", blocked));
         if (unsupported > 0) parts.Add(LanguageManager.F("不支持 {0}", unsupported));
@@ -493,7 +493,7 @@ public sealed class GroupMetricCard : UserControl
         }
         _status.ToolTip = string.Join("\n", _latest
             .Where(s => s?.Status is MetricStatus.Error or MetricStatus.Blocked or MetricStatus.Unsupported)
-            .Select(s => $"{s!.Key}\n{s.Status}\n{s.Error}"));
+            .Select(s => $"{s!.Key}\n{s.Status}\n{LanguageManager.TranslateDynamic(s.Error ?? "")}"));
         return string.Join(" · ", parts);
     }
 

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 
 namespace LMonitor.Core.Localization;
 
@@ -54,6 +55,8 @@ public static class LanguageManager
         ("平均占用", "avg usage"),
         ("平均占用 {0}%", "avg usage {0}%"),
         ("共剩余", "total free"),
+        ("共剩余 {0} GiB", "{0} GiB total free"),
+        ("禁用", "Disabled"),
         ("剩余", "free"),
         ("已用", "used"),
         ("平均", "avg"),
@@ -109,6 +112,7 @@ public static class LanguageManager
         ("未初始化", "not initialized"),
         ("刚刚", "just now"),
         ("可用", "available"),
+        ("完整模式（LibreHardwareMonitor）", "Full mode (LibreHardwareMonitor)"),
         ("不可用（降级到 PerformanceCounter + DriveInfo）", "unavailable (falling back to PerformanceCounter + DriveInfo)"),
         ("不支持的格式", "Unsupported format"),
         ("已阻塞", "Blocked"),
@@ -122,6 +126,19 @@ public static class LanguageManager
         ("演示模式已启用（生成数据，不代表真实服务器状态）", "Demo mode enabled (generated data, not real server state)"),
         ("15 秒内没有收到真实数据，已自动回退为演示数据", "No real data received in 15 s; fell back to demo data"),
         ("本地采集器未初始化", "Local collector is not initialized"),
+        ("本地 CPU 采样不可用", "Local CPU sampling is unavailable"),
+        ("GlobalMemoryStatusEx 调用失败", "GlobalMemoryStatusEx call failed"),
+        ("无法解析盘符: {0}", "Cannot resolve drive letter: {0}"),
+        ("驱动器未就绪: {0}", "Drive not ready: {0}"),
+        ("SSH 输出缺失（命令未执行或被中断）", "SSH output missing (command not executed or interrupted)"),
+        ("SSH 采集失败", "SSH collection failed"),
+        ("配置未加载", "Configuration is not loaded"),
+        ("服务器 '{0}' 已禁用", "Server '{0}' is disabled"),
+        ("服务器 '{0}' 不存在", "Server '{0}' does not exist"),
+        ("未检测到本地 GPU（LibreHardwareMonitor / nvidia-smi 均无结果）", "No local GPU detected (neither LibreHardwareMonitor nor nvidia-smi returned a result)"),
+        ("Agent 二进制缺失：请先运行 build-agent 或在 app.agentBinaryPath 指定 linux-x64 二进制", "Agent binary is missing: run build-agent or set app.agentBinaryPath to a linux-x64 binary"),
+        ("命令退出码 {0}", "Command exited with code {0}"),
+        ("解析失败: {0}", "Parse failed: {0}"),
         ("采集模式: {0}\n管理员权限: {1}\nLibreHardwareMonitor: {2}", "Collection mode: {0}\nAdministrator: {1}\nLibreHardwareMonitor: {2}"),
         ("本机 · {0}", "Local machine · {0}"),
         ("正常 {0} · 错误 {1} · 阻塞 {2} · 不支持 {3}", "OK {0} · Errors {1} · Blocked {2} · Unsupported {3}"),
@@ -135,6 +152,7 @@ public static class LanguageManager
         ("更新于 {0} 前", "Updated {0} ago"),
         ("{0} 逻辑核", "{0} logical cores"),
         ("剩余 {0} GiB", "{0} GiB free"),
+        ("剩余 {0} GiB / 共 {1} GiB", "{0} GiB free / {1} GiB total"),
         ("已用 {0}%", "{0}% used"),
         ("平均 {0}%", "avg {0}%"),
         ("平均 {0}°C", "avg {0}°C"),
@@ -405,18 +423,39 @@ public static class LanguageManager
     }
 
     /// <summary>
-    /// Best-effort translation for log lines: replaces known Chinese UI phrases while preserving
-    /// timestamps, sources, addresses and technical details.
+    /// Best-effort translation for details and error text produced by collectors. Exact UI strings
+    /// and a few common formatted shapes are translated first; remaining known phrases are replaced
+    /// while preserving addresses/paths/numbers.
     /// </summary>
-    public static string TranslateLog(string text)
+    public static string TranslateDynamic(string text)
     {
         if (!IsEnglish || string.IsNullOrEmpty(text)) return text;
         if (ToEnglish.TryGetValue(text, out var exact)) return exact;
+
         var result = text;
+        result = Regex.Replace(result, @"^(\d+) 逻辑核$", "$1 logical cores");
+        result = Regex.Replace(result, @"^剩余\s*([\d.,]+)\s*GiB\s*/\s*共\s*([\d.,]+)\s*GiB$",
+            "$1 GiB free / $2 GiB total");
+        result = Regex.Replace(result, @"^剩余\s*([\d.,]+)\s*GiB$", "$1 GiB free");
+        result = Regex.Replace(result, @"^共剩余\s*([\d.,]+)\s*GiB$", "$1 GiB total free");
+        result = Regex.Replace(result, @"^平均占用\s*([\d.,]+)%$", "avg usage $1%");
+        result = Regex.Replace(result, @"^已用\s*([\d.,]+)%$", "$1% used");
+        result = Regex.Replace(result, @"^空闲\s*(\d+)\s*/\s*(\d+)$", "Idle $1 / $2");
+        result = Regex.Replace(result, @"^无法解析盘符:\s*(.+)$", "Cannot resolve drive letter: $1");
+        result = Regex.Replace(result, @"^驱动器未就绪:\s*(.+)$", "Drive not ready: $1");
+        result = Regex.Replace(result, @"^服务器 '(.+)' 已禁用$", "Server '$1' is disabled");
+        result = Regex.Replace(result, @"^服务器 '(.+)' 不存在$", "Server '$1' does not exist");
+        result = Regex.Replace(result, @"^命令退出码\s*(\d+)$", "Command exited with code $1");
+        result = Regex.Replace(result, @"^命令退出码\s*(\d+):\s*(.+)$", "Command exited with code $1: $2");
+        result = Regex.Replace(result, @"^解析失败:\s*(.+)$", "Parse failed: $1");
+
         foreach (var (zh, en) in LogPhrases)
         {
             result = result.Replace(zh, en, StringComparison.Ordinal);
         }
         return result;
     }
+
+    /// <summary>Best-effort translation for log lines (timestamps/sources remain intact).</summary>
+    public static string TranslateLog(string text) => TranslateDynamic(text);
 }

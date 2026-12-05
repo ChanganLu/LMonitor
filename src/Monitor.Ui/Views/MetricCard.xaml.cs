@@ -245,7 +245,7 @@ public partial class MetricCard : UserControl
         if (snapshot == null || snapshot.Status == MetricStatus.Waiting)
         {
             ValueText.Text = "--";
-            DetailText.Text = LanguageManager.T(snapshot?.Detail ?? "");
+            DetailText.Text = LanguageManager.TranslateDynamic(snapshot?.Detail ?? "");
             StatusText.Text = LanguageManager.T("等待数据");
             StatusText.Foreground = UiTheme.Brush(UiTheme.Muted);
             RootBorder.BorderBrush = UiTheme.Brush(UiTheme.Border);
@@ -258,7 +258,7 @@ public partial class MetricCard : UserControl
             ShowOverlay(null, color);
             ValueText.Text = valueText;
             ValueText.Foreground = UiColors.Brush(color);
-            DetailText.Text = LanguageManager.T(detail);
+            DetailText.Text = LanguageManager.TranslateDynamic(detail);
             var age = _now - snapshot.Timestamp;
             StatusText.Text = age.TotalSeconds < 2
                 ? LanguageManager.T("更新于刚刚")
@@ -268,7 +268,7 @@ public partial class MetricCard : UserControl
                 ? UiTheme.Brush(UiTheme.Border)
                 : UiColors.Brush(color);
             ToolTip = LanguageManager.F("{0}\n{1}\n来源: {2}\n状态: {3}",
-                instance.Key, snapshot.Detail, snapshot.Source.ToDisplayTag(), snapshot.Status);
+                instance.Key, LanguageManager.TranslateDynamic(snapshot.Detail ?? ""), snapshot.Source.ToDisplayTag(), snapshot.Status);
             return;
         }
 
@@ -284,14 +284,14 @@ public partial class MetricCard : UserControl
         DetailText.Text = "";
         StatusText.Text = snapshot.Status switch
         {
-            MetricStatus.Unsupported => "Unsupported: " + snapshot.Error,
-            MetricStatus.Blocked => snapshot.Error,
-            MetricStatus.Error => "Error: " + snapshot.Error,
-            _ => snapshot.Error,
+            MetricStatus.Unsupported => "Unsupported: " + LanguageManager.TranslateDynamic(snapshot.Error ?? ""),
+            MetricStatus.Blocked => LanguageManager.TranslateDynamic(snapshot.Error ?? ""),
+            MetricStatus.Error => "Error: " + LanguageManager.TranslateDynamic(snapshot.Error ?? ""),
+            _ => LanguageManager.TranslateDynamic(snapshot.Error ?? ""),
         };
         StatusText.Foreground = UiColors.Brush(color);
         RootBorder.BorderBrush = UiColors.Brush(color);
-        ToolTip = $"{instance.Key}\n{snapshot.Status}\n{snapshot.Error}";
+        ToolTip = $"{instance.Key}\n{snapshot.Status}\n{LanguageManager.TranslateDynamic(snapshot.Error ?? "")}";
     }
 
     private (double? value, string unit, string valueText, string detail, Color color) Describe(MetricSnapshot? snapshot)

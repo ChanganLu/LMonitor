@@ -437,8 +437,8 @@ public partial class MainWindow : Window
 
         if (state?.LastError is { Length: > 0 } err)
         {
-            parts.Add(LanguageManager.F("错误: {0}", Truncate(err, 80)));
-            detail.Add(LanguageManager.F("最后错误: {0}", err));
+            parts.Add(LanguageManager.F("错误: {0}", Truncate(LanguageManager.TranslateDynamic(err), 80)));
+            detail.Add(LanguageManager.F("最后错误: {0}", LanguageManager.TranslateDynamic(err)));
         }
         if (state?.LastSuccessUtc is { } last)
         {

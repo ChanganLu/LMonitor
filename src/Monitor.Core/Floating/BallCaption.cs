@@ -162,6 +162,6 @@ public static class BallCaption
         if (string.IsNullOrWhiteSpace(error)) return LanguageManager.T("采集失败");
         var colon = error.IndexOf(':');
         var type = colon > 0 ? error[..colon].Trim() : error.Trim();
-        return LanguageManager.F("错误 {0}", type);
+        return LanguageManager.F("错误 {0}", LanguageManager.TranslateDynamic(type));
     }
 }

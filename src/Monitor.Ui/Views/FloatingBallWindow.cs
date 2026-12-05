@@ -426,7 +426,7 @@ public sealed class FloatingBallWindow : Window
                 var snap = Latest(instance);
                 return snap == null
                     ? $"{instance.Key}\n{LanguageManager.T("等待数据")}"
-                    : $"{instance.Key}\n{snap.Status.ToDisplayText()} {snap.Percent:0.0}%\n{snap.Detail}\n{snap.Error}";
+                    : $"{instance.Key}\n{snap.Status.ToDisplayText()} {snap.Percent:0.0}%\n{snap.Detail}\n{LanguageManager.TranslateDynamic(snap.Error ?? "")}";
             }));
         }
         ToolTip = LanguageManager.F("{0}\n{1} · {2} · {3}",
